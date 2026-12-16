@@ -6,9 +6,9 @@
 <header><img width="30" height="30" src="48.png" alt="">Unslop
 <label><span id="state">Activé</span><input id="enabled" type="checkbox" role="switch" aria-label="Activer le filtrage" checked></label></header>
 <main>
-<section><strong id="count">—</strong><span id="caption">Ouvre Pinterest, Behance ou Dribbble pour voir le compteur.</span><button id="compare" hidden>Comparer</button></section>
+<section><button id="stats" disabled aria-label="Statistiques de la page"><strong id="count">—</strong><small>Stats ↗</small></button><span id="caption">Ouvre Pinterest, Behance ou Dribbble pour voir le compteur.</span><button id="compare" hidden>Comparer</button></section>
 <fieldset>
-<legend>Filtrage</legend>
+<legend>Filtrage par défaut</legend>
 <label><input name="mode" value="declared" type="radio"><span>Déclaré<small>Exclut les détections automatiques.</small></span></label>
 <label><input name="mode" value="standard" type="radio" checked><span>Standard<small>Reprend les critères du badge Pinterest.</small></span></label>
 <label><input name="mode" value="strict" type="radio"><span>Strict<small>Inclut aussi les montages multi-épingles signalés comme IA.</small></span></label>
@@ -16,18 +16,28 @@
 <label class="ads"><span>« Moins d’IA » sur Pinterest<small>Activer à chaque recherche d’épingles.</small></span><input id="autoLessAI" type="checkbox" role="switch" checked></label>
 <label class="ads"><span>Masquer les publicités<small>Pinterest uniquement</small></span><input id="hideAds" type="checkbox" role="switch" checked></label>
 <label class="ads"><span>Masquer les doublons</span><input id="dedupe" type="checkbox" role="switch" checked></label>
-<details id="more"><summary>Créateurs bloqués et affichage</summary>
+<details id="more"><summary>Réglages par site, créateurs et affichage</summary>
+<label class="ads">Plateforme<select id="site"><option value="pinterest">Pinterest</option><option value="behance">Behance</option><option value="dribbble">Dribbble</option></select></label>
+<label class="ads">Filtrage<select id="siteMode"><option value="">Par défaut</option><option value="declared">Déclaré</option><option value="standard">Standard</option><option value="strict">Strict</option><option value="off">En pause</option></select></label>
+<label class="ads">Doublons<select id="siteDuplicates"><option value="">Par défaut</option><option value="hide">Masquer</option><option value="show">Afficher</option></select></label>
+<label for="words">Mots à masquer, séparés par des virgules</label>
+<input id="words" maxlength="500" placeholder="Midjourney, Flux, ComfyUI">
 <form id="block">
-<label for="handle">Bloquer un créateur</label>
-<select id="site" aria-label="Plateforme"><option value="pinterest">Pinterest</option><option value="behance">Behance</option><option value="dribbble">Dribbble</option></select>
+<label for="handle">Créateurs de ce site</label>
 <input id="handle" placeholder="@identifiant" required maxlength="100" pattern="@?[a-zA-Z0-9._\-]+" aria-label="Identifiant du créateur">
-<button>Bloquer</button>
+<button>Bloquer</button><button value="trusted">Autoriser</button>
 </form>
-<ul id="blocked"></ul>
+<small>Les comptes autorisés échappent aux filtres IA et mots-clés.</small><ul id="blocked"></ul>
 <label class="ads"><span>Bouton flottant de comparaison</span><input id="floating" type="checkbox" role="switch"></label>
 <label class="ads"><span>Ancien compactage Pinterest<small>Laisse désactivé pour préserver le défilement.</small></span><input id="compactGrid" type="checkbox" role="switch"></label>
 </details>
 <footer>Sur Pinterest, recharge la page pour rétablir les épingles déjà retirées du fil.</footer>
 </main>
+<dialog id="report" aria-labelledby="heading">
+<form method="dialog"><h2 id="heading">Sur cette page</h2><button>Fermer</button></form>
+<p id="summary"></p>
+<div id="breakdown"></div>
+<small>Chaque publication est comptée une fois, selon le premier motif de masquage. Une nouvelle recherche remet ces chiffres à zéro.</small>
+</dialog>
 <script src="popup.js"></script>
 </html>

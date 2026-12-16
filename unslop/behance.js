@@ -30,7 +30,7 @@
         item.getAttribute('aria-label') || link.title || link.textContent;
       const tags = [...item.querySelectorAll('a[rel="tag"],a[href*="/tools/"]')].map(a=>a.textContent);
       const rank = Math.min(known.get(id) || Infinity, level({name:title,tags}) || Infinity);
-      if (rank <= levels[mode] || extra(item,id)) matches.set(item,id);
+      if (extra(item,id,rank <= levels[mode])) matches.set(item,id);
     }
     return matches;
   }

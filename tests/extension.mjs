@@ -60,9 +60,9 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await popup.goto('chrome-extension://'+id+(folder === '.' ? '/unslop/popup.html' : '/popup.html'));
   await page.bringToFront();
   await popup.locator('#count').getByText('5').waitFor();
-  await popup.locator('[value=strict]').check();
+  await popup.locator('input[value=strict]').check();
   await hidden.nth(5).waitFor({state:'attached'});
-  await popup.locator('[value=declared]').check();
+  await popup.locator('input[value=declared]').check();
   await hidden.nth(4).waitFor({state:'detached'});
   assert.deepEqual(await hidden.allTextContents(),['1','5','6','7']);
   await popup.locator('#enabled').uncheck();
@@ -261,7 +261,7 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await popup.locator('#enabled').check();
   await hidden.first().waitFor({state:'attached'});
   assert.deepEqual(await hidden.allTextContents(),['Studio']);
-  await popup.locator('[value=standard]').check();
+  await popup.locator('input[value=standard]').check();
   await hidden.nth(1).waitFor({state:'attached'});
   assert.equal(await page.getByText('Main project').isVisible(),true);
   await page.getByRole('button',{name:'Voir les projets filtrés · 2'}).click();
@@ -273,7 +273,7 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await marked.nth(2).waitFor();
   await page.getByRole('button',{name:'Réactiver le filtre · 3'}).click();
   await hidden.nth(2).waitFor({state:'attached'});
-  await popup.locator('[value=strict]').check();
+  await popup.locator('input[value=strict]').check();
   await hidden.nth(3).waitFor({state:'attached'});
   assert.deepEqual(await hidden.allTextContents(),['Studio','AI-generated visuals','Brand (AI)','Landscape']);
   await popup.getByText('projets masqués depuis le chargement').waitFor();
@@ -289,11 +289,11 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
     ${shot(4,'Landscape')}${shot(5,'Branding')}
     </ul><article><a href="/shots/6-art">AI Art</a><a href="/shots/7-design">Design</a></article>`}));
   await page.goto('https://dribbble.com/tags/midjourney');
-  await popup.locator('[value=declared]').check();
+  await popup.locator('input[value=declared]').check();
   await popup.locator('#enabled').check();
   await page.getByRole('button',{name:'Voir les créations filtrées · 1'}).waitFor();
   assert.equal(await hidden.first().getAttribute('id'),'screenshot-1');
-  await popup.locator('[value=standard]').check();
+  await popup.locator('input[value=standard]').check();
   await page.getByRole('button',{name:'Voir les créations filtrées · 2'}).click();
   await marked.nth(1).waitFor();
   await page.evaluate(html=>document.querySelector('ul').insertAdjacentHTML('beforeend',html),shot(8,'Stable Diffusion'));
@@ -305,7 +305,7 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await hidden.nth(3).waitFor({state:'attached'});
   await page.locator('#screenshot-4').evaluate(el=>delete el.dataset.shotTags);
   await hidden.nth(3).waitFor({state:'detached'});
-  await popup.locator('[value=strict]').check();
+  await popup.locator('input[value=strict]').check();
   await hidden.nth(3).waitFor({state:'attached'});
   assert.deepEqual(await hidden.evaluateAll(items=>items.map(el=>el.id)),['screenshot-1','screenshot-2','screenshot-3','screenshot-8']);
   await popup.getByText('créations masquées depuis le chargement').waitFor();
@@ -507,4 +507,66 @@ test('1.5 badge, comparison, dynamic grid, duplicates and per-site creator contr
     await settings.getByRole('button',{name:'Bloquer',exact:true}).click();
     await hidden.nth(1).waitFor({state:'attached'});
   }
+});
+
+test('1.6 site overrides, trusted creators, keyword filtering and search statistics', async t=>{
+  const dir=path.resolve('unslop');
+  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+    args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
+  t.after(()=>ctx.close());
+  const worker=ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  const popup=await ctx.newPage();
+  popup.setDefaultTimeout(5000);
+  await popup.goto(new URL('popup.html',worker.url()).href);
+  await popup.locator('summary').click();
+  await popup.locator('#siteMode').selectOption('strict');
+  await popup.locator('#words').fill('Flux, watercolor');
+  await popup.locator('#handle').fill('Artist');
+  await popup.getByText('Autoriser',{exact:true}).click();
+  await popup.getByText('Retirer des autorisés').waitFor();
+  await popup.reload();
+  await popup.locator('summary').click();
+  await popup.waitForFunction(()=>document.querySelector('#siteMode').value==='strict');
+  assert.equal(await popup.locator('#words').inputValue(),'Flux, watercolor');
+  await popup.locator('#site').selectOption('behance');
+  await popup.waitForFunction(()=>document.querySelector('#siteMode').value==='');
+  assert.equal(await popup.locator('#words').inputValue(),'');
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  await ctx.route('https://fr.pinterest.com/**',r=>{
+    if (!r.request().url().includes('BaseSearchResource')) return r.fulfill({contentType:'text/html',body:'<main></main>'});
+    const rows=[
+      {id:'1',pinner:{username:'artist'},digital_media_source_type:11,title:'FLUX'},
+      {id:'2',pinner:{username:'artist'},digital_media_source_type:11,is_promoted:true},
+      {id:'3',title:'WaterColor poster'},
+      {id:'4',digital_media_source_type:15},
+      {id:'5',title:'Photo'},
+      {id:'6',title:'Poster'},
+      {id:'6',title:'Poster'}
+    ].map(pin=>({...pin,type:'pin'}));
+    return r.fulfill({json:{resource_response:{data:rows}}});
+  });
+  await page.goto('https://fr.pinterest.com/search/pins/?q=test&filter_genai=true');
+  await page.waitForSelector('#unslop-compare',{state:'attached'});
+  const feed=()=>page.evaluate(async()=>(await (await fetch('/resource/BaseSearchResource/get/')).json()).resource_response.data.map(p=>p.id));
+  assert.deepEqual(await feed(),['1','5','6']);
+  assert.deepEqual(await feed(),['1','5','6']);
+  await page.bringToFront();
+  await popup.getByText('4 sur 6 masquées (67 %)').waitFor({state:'attached'});
+  await popup.locator('#stats').click();
+  assert.deepEqual(await popup.locator('meter').evaluateAll(nodes=>nodes.map(el=>el.value)),[1,1,0,1,1,2]);
+  await popup.getByText('Fermer').click();
+  await page.evaluate(()=>{
+    history.pushState(null,'','?q=other&filter_genai=true');
+    document.querySelector('main').innerHTML='<div data-grid-item><a href="/pin/80/">FLUX</a></div><div data-grid-item><a href="/pin/81/">FLUX</a><a href="/artist/">Artist</a></div>';
+  });
+  await page.locator('[data-unslop-hidden]').waitFor({state:'attached'});
+  assert.equal(await page.locator('[data-unslop-hidden]').textContent(),'FLUX');
+  await page.bringToFront();
+  await popup.getByText('1 sur 2 masquées (50 %)').waitFor({state:'attached'});
+  await popup.locator('#site').selectOption('pinterest');
+  await popup.waitForFunction(()=>document.querySelector('#siteMode').value==='strict');
+  await popup.locator('#siteMode').selectOption('off');
+  await page.locator('[data-unslop-hidden]').waitFor({state:'detached'});
+  assert.equal((await feed()).length,7);
 });

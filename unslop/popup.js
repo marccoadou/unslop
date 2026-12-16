@@ -29,15 +29,43 @@ document.addEventListener('change', event => {
   update();
   chrome.storage.local.set({dedupe:dedupe.checked,floating:floating.checked,enabled:enabled.checked,hideAds:hideAds.checked,autoLessAI:autoLessAI.checked,legacyCompact:compactGrid.checked,mode:document.querySelector('input[name=mode]:checked').value});
 });
+const statsButton = document.querySelector('#stats');
+const reportDialog = document.querySelector('#report');
+statsButton.onclick = ()=>reportDialog.showModal();
+function displayReport({total,filtered,totals}) {
+  statsButton.disabled = false;
+  const percent = total ? Math.round(filtered*100/total) : 0;
+  document.querySelector('#summary').textContent = filtered+' sur '+total+' masquées ('+percent+' %)';
+  const breakdown = document.querySelector('#breakdown');
+  breakdown.replaceChildren();
+  const labels = {ad:'Publicités',ai:'IA',blocked:'Créateurs bloqués',keyword:'Mots-clés',duplicate:'Doublons',kept:'Sans masquage'};
+  for (const [key,label] of Object.entries(labels)) {
+    const n = key === 'kept' ? total-filtered : totals[key];
+    const row = document.createElement('div');
+    const bar = document.createElement('meter');
+    bar.max = total || 1;
+    bar.value = n;
+    bar.setAttribute('aria-label',label);
+    row.append(label,bar,String(n));
+    breakdown.append(row);
+  }
+}
+let lastReport;
 async function stats() {
   const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
   if (!tab) return;
   tabId = tab.id;
   try {
-    const {count,behance,dribbble,comparing,canCompare} = await chrome.tabs.sendMessage(tab.id,'stats');
+    const {count,behance,dribbble,comparing,canCompare,report} = await chrome.tabs.sendMessage(tab.id,'stats');
+    const signature = JSON.stringify(report);
+    if (signature !== lastReport) {
+      displayReport(report);
+      lastReport = signature;
+    }
     if (!initialized) {
       initialized = true;
       site.value = dribbble ? 'dribbble' : behance ? 'behance' : 'pinterest';
+      loadProfile();
     }
     compare.hidden = !canCompare;
     compare.textContent = comparing ? 'Réactiver' : 'Comparer';
@@ -63,21 +91,45 @@ compare.onclick = async () => {
   await chrome.tabs.sendMessage(tabId,'compare');
   window.close();
 };
-async function accounts(change) {
-  const {blocked=[]} = await chrome.storage.local.get('blocked');
-  const keys = new Set(blocked);
-  if (change) {
-    change(keys);
-    await chrome.storage.local.set({blocked:[...keys]});
+const siteMode = document.querySelector('#siteMode');
+const siteDuplicates = document.querySelector('#siteDuplicates');
+const words = document.querySelector('#words');
+async function loadProfile() {
+  const key = 'profile:'+site.value;
+  const data = await chrome.storage.local.get(key);
+  if (key !== 'profile:'+site.value) return;
+  const profile = data[key] || {};
+  siteMode.value = profile.mode || '';
+  siteDuplicates.value = profile.duplicates || '';
+  words.value = profile.words || '';
+  accounts();
+}
+site.onchange = loadProfile;
+function saveProfile() {
+  chrome.storage.local.set({['profile:'+site.value]:{
+    mode:siteMode.value,duplicates:siteDuplicates.value,words:words.value
+  }});
+}
+siteMode.onchange = siteDuplicates.onchange = saveProfile;
+words.oninput = saveProfile;
+async function accounts(key,action) {
+  const {blocked=[],trusted=[]} = await chrome.storage.local.get(['blocked','trusted']);
+  const lists = {blocked:new Set(blocked),trusted:new Set(trusted)};
+  if (key) {
+    lists.blocked.delete(key);
+    lists.trusted.delete(key);
+    if (action) lists[action].add(key);
+    await chrome.storage.local.set({blocked:[...lists.blocked],trusted:[...lists.trusted]});
   }
   const list = document.querySelector('#blocked');
   list.replaceChildren();
-  for (const key of [...keys].sort()) {
-    const [platform,name] = key.split(':');
+  for (const [kind,keys] of Object.entries(lists)) for (const entry of [...keys].sort()) {
+    const [platform,name] = entry.split(':');
+    if (platform !== site.value) continue;
     const row = document.createElement('li');
     const remove = document.createElement('button');
-    remove.textContent = 'Débloquer';
-    remove.onclick = () => accounts(set=>set.delete(key));
+    remove.textContent = kind === 'blocked' ? 'Débloquer' : 'Retirer des autorisés';
+    remove.onclick = () => accounts(entry);
     row.append(platform+' · @'+name,remove);
     list.append(row);
   }
@@ -85,7 +137,7 @@ async function accounts(change) {
 document.querySelector('#block').onsubmit = event => {
   event.preventDefault();
   const key = site.value+':'+handle.value.replace(/^@/,'').toLowerCase();
-  accounts(set=>set.add(key));
+  accounts(key,event.submitter?.value === 'trusted' ? 'trusted' : 'blocked');
   handle.value = '';
 };
-accounts();
+loadProfile();

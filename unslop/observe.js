@@ -59,6 +59,7 @@
       const id = String(row.id);
       if (ad || Number.isInteger(type)) hits.push([id,type,ad]);
       return {id,image,ad,type,page:typeof response.bookmark === 'string' ? response.bookmark : null,owner:row.pinner?.username,
+        text:policy.keywords ? [row.title,row.grid_title,row.description,row.auto_alt_text].filter(Boolean).join(' ') : '',
         preview:row.images?.['236x']?.url || row.images?.['474x']?.url || image,
         reason:policy.ads && ad ? 'ad' : policy.types.includes(type) ? 'ai' : ''};
     });
@@ -67,7 +68,7 @@
       function receive({detail}) {
         if (!Array.isArray(detail)) return;
         for (const [i,pin] of pins.entries()) {
-          if (pin && (detail[i] === 'duplicate' || detail[i] === 'blocked')) pin.reason = detail[i];
+          if (pin && ['','ad','ai','duplicate','blocked','keyword'].includes(detail[i])) pin.reason = detail[i];
         }
       }
       document.addEventListener('unslop:classified',receive);
@@ -92,7 +93,7 @@
     if (!removed.length) return false;
     if (Array.isArray(data)) response.data = keep;
     else data.results = keep;
-    const detail = removed.map(pin => [pin.id,pin.preview,pin.ad,pin.type,pin.reason,pin.owner]);
+    const detail = removed.map(pin => [pin.id,pin.preview,pin.ad,pin.type,pin.reason,pin.owner,pin.reason === 'keyword' ? pin.text : '']);
     document.dispatchEvent(new CustomEvent('unslop:removed',{detail}));
     return true;
   }

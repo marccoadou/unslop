@@ -36,3 +36,22 @@ form label{width:100%;font-weight:600}
 ul{padding:0;max-height:132px;overflow:auto}
 li{justify-content:space-between;margin:5px 0;overflow-wrap:anywhere}
 li button{background:#e5f3df;font-size:12px}
+#stats{display:grid;background:none;padding:0}
+#stats small{color:#c7fc94;font-weight:600}
+#stats:hover small{text-decoration:underline}
+section{padding:9px 16px}
+strong{font-size:30px}
+#words{width:100%;margin:5px 0 12px;border:1px solid #dce5dc;border-radius:8px;font:inherit;padding:8px}
+#block button[value=trusted]{background:#e5f3df}
+#more[open]{max-height:378px;overflow:auto}
+#more summary{position:sticky;top:0;background:#fafbf7}
+#more select{padding:4px 8px}
+dialog{width:340px;color:inherit;background:#fafbf7;border:0;border-radius:16px;padding:18px}
+dialog::backdrop{background:#102e275c}
+dialog form{justify-content:space-between}
+h2{font-size:17px;margin:0}
+#summary{font-size:16px;font-weight:650}
+#breakdown{margin-bottom:18px}
+#breakdown div{display:grid;grid-template-columns:130px 1fr 32px;gap:6px;align-items:center;margin:10px 0;font-variant-numeric:tabular-nums}
+meter{width:100%}
+meter::-webkit-meter-optimum-value{background:#246551}

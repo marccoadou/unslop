@@ -35,7 +35,7 @@
       if (!item || seen.has(item)) continue;
       seen.add(item);
       if ([...item.querySelectorAll(linkSelector)].some(a => shotId(a) && shotId(a) !== id)) continue;
-      if (matches(item,link,mode) || extra(item,id)) results.set(item,id);
+      if (extra(item,id,matches(item,link,mode))) results.set(item,id);
     }
     return results;
   }

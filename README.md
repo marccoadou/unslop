@@ -8,13 +8,21 @@
 
 ## Utilisation
 
-Épingle Unslop dans Chrome pour voir le compteur de l’onglet sur son icône. Le badge disparaît pendant la pause et la comparaison. Dans le menu, **Comparer** révèle les cartes filtrées avec un contour orange. **Réactiver le filtre** revient à la grille filtrée. La comparaison reste limitée à l’onglet. Pour garder le bouton de comparaison sur la page, active **Bouton flottant de comparaison** dans **Créateurs bloqués et affichage**.
+Épingle Unslop dans Chrome pour voir le compteur de l’onglet sur son icône. Le badge disparaît pendant la pause et la comparaison. Dans le menu, **Comparer** révèle les cartes filtrées avec un contour orange. **Réactiver le filtre** revient à la grille filtrée. La comparaison reste limitée à l’onglet. Pour garder le bouton de comparaison sur la page, active **Bouton flottant de comparaison** dans **Réglages par site, créateurs et affichage**.
 
 **Masquer les doublons** est actif par défaut. Unslop conserve la première publication admissible parmi les cartes portant le même identifiant. Sur Pinterest, il repère aussi les images qui partagent le même chemin de fichier sur i.pinimg.com, même en différentes résolutions. Les recadrages et les fichiers réencodés peuvent passer. Les listes Pinterest utilisent un historique limité à la recherche en cours.
 
-Dans **Créateurs bloqués et affichage**, choisis le site, saisis l’identifiant du profil (avec ou sans @) et clique sur **Bloquer**. **Débloquer** retire une entrée. La liste reste dans Chrome et concerne uniquement Unslop. Une carte sans identifiant de compte ni lien de profil identifiable peut rester visible. Recharge Pinterest pour récupérer les résultats déjà retirés avant affichage.
+Dans **Réglages par site, créateurs et affichage**, choisis le site, saisis l’identifiant du profil (avec ou sans @) et clique sur **Bloquer**. **Autoriser** laisse passer les créations de ce compte malgré les filtres locaux IA et mots-clés. Les publicités, les doublons et le filtre natif de Pinterest restent soumis à leurs propres réglages. Un compte ne peut figurer que dans une liste à la fois. La liste reste dans Chrome et concerne uniquement Unslop. Une carte sans identifiant de compte ni lien de profil identifiable peut rester visible. Recharge Pinterest pour récupérer les résultats déjà retirés avant affichage.
 
-Le mode Standard est actif par défaut. Les réglages sont communs aux trois sites et s’appliquent aux onglets ouverts. Le compteur cumule les identifiants distincts masqués dans l’onglet depuis le chargement du document, y compris si le filtre est ensuite suspendu. Recharger la page le remet à zéro.
+Le mode Standard est actif par défaut. Dans **Réglages par site, créateurs et affichage**, choisis un mode et une règle pour les doublons par plateforme. **Par défaut** suit les réglages généraux. **En pause** suspend Unslop uniquement sur ce site. L’interrupteur général suspend tout le filtrage.
+
+Ajoute les mots ou expressions à masquer en les séparant par des virgules. Unslop recherche des fragments de texte sans tenir compte des majuscules dans les titres, descriptions, tags et textes alternatifs disponibles sur la carte ou dans les listes Pinterest. Un fragment court peut aussi correspondre à un mot plus long.
+
+### Statistiques
+
+Clique sur **Stats** pour consulter les chiffres de la page ou de la recherche en cours. Chaque identifiant observé pendant le filtrage actif est compté une seule fois. Si plusieurs versions de la publication existent, il suffit qu’une copie soit masquée pour retenir le premier motif de filtrage. Les statistiques décrivent les éléments reçus ou détectés par Unslop. Elles ne mesurent pas la proportion réelle de contenus générés par IA sur le site. Les changements de page ou de paramètres d’URL remettent ce bilan à zéro.
+
+ Le compteur cumule les identifiants distincts masqués dans l’onglet depuis le chargement du document, y compris si le filtre est ensuite suspendu. Recharger la page le remet à zéro.
 
 ### Dribbble
 
@@ -48,10 +56,10 @@ Les codes proviennent du client web observé de Pinterest. Le code 15 est un ajo
 
 ### Confidentialité et compatibilité
 
-Le script de page filtre localement les réponses JSON des listes Pinterest prises en charge (fetch et XMLHttpRequest) et observe les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Le panneau de comparaison peut charger des miniatures depuis i.pinimg.com à son ouverture. Seuls les réglages et la liste des créateurs bloqués sont conservés dans le stockage local de Chrome.
+Le script de page filtre localement les réponses JSON des listes Pinterest prises en charge (fetch et XMLHttpRequest) et observe les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Le panneau de comparaison peut charger des miniatures depuis i.pinimg.com à son ouverture. Chrome conserve localement les réglages, les mots-clés et les listes de créateurs. Les statistiques restent en mémoire dans chaque onglet.
 
 Les domaines pris en charge sont dribbble.com, behance.net, pinterest.com, .fr, .ca, .co.uk, .de, .es et .it, y compris leurs sous-domaines. Les changements de structure du site, certaines annonces et les grilles virtualisées peuvent laisser passer des cartes ou créer des espaces pendant le défilement.
 
 ## Tests hors ligne
 
-Avec Node.js et npm, exécuter `npm ci`, puis `npx playwright install chromium --no-shell` et `npm test`. Le test charge l’extension dans Chromium et simule les réponses de Pinterest, Behance et Dribbble. Utiliser `npm run package` pour reconstruire Unslop.zip avec zip.
+Avec Node.js et npm, exécuter `npm ci`, puis `npx playwright install chromium --no-shell` et `npm test`. Le test charge l’extension dans Chromium et simule les réponses de Pinterest, Behance et Dribbble. Le test de défilement `npm run perf` mesure les scripts de la page sur une grille simulée de 300 cartes et vérifie le masquage de 90 annonces. Utiliser `npm run package` pour reconstruire Unslop.zip avec zip.
