@@ -80,5 +80,37 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   assert.equal(await marked.count(),0);
   await page.waitForFunction(()=>!document.querySelector('[style*="--unslop-y"]'));
   assert.equal(await hidden.count(),0);
+  const project=(id,title)=>`<div class="Layout-gridItem-x" role="article"><div class="ProjectCover-root-x"><a class="Title-title-x" href="/gallery/${id}/art?tracking_source=midjourney">${title}</a></div></div>`;
+  await ctx.route('https://www.behance.net/**',route=>{
+    if (route.request().url().endsWith('/graphql')) return route.fulfill({json:{
+      data:{project:{id:5,__typename:'Project',tools:[{name:'Midjourney'}]}}
+    }});
+    return route.fulfill({contentType:'text/html',body:`
+      <script id="beconfig-store_state" type="application/json">{"items":[{"id":1,"covers":{},"tags":["AI art"]}]}</script>
+      <main class="CSSGrid-grid-x">${project(1,'Studio')}${project(2,'AI-generated visuals')}${project(3,'Brand (AI)')}${project(4,'Portrait')}</main>
+      <a href="/gallery/1/studio">Main project</a>`});
+  });
+  await page.goto('https://www.behance.net/search/projects/midjourney');
+  await popup.locator('#enabled').check();
+  await hidden.first().waitFor({state:'attached'});
+  assert.deepEqual(await hidden.allTextContents(),['Studio']);
+  await popup.locator('[value=standard]').check();
+  await hidden.nth(1).waitFor({state:'attached'});
+  assert.equal(await page.getByText('Main project').isVisible(),true);
+  await page.getByRole('button',{name:'Voir les projets filtrés · 2'}).click();
+  await marked.nth(1).waitFor();
+  await page.evaluate(async html=>{
+    await fetch('/graphql',{method:'POST'});
+    document.querySelector('main').insertAdjacentHTML('beforeend',html);
+  },project(5,'Landscape'));
+  await marked.nth(2).waitFor();
+  await page.getByRole('button',{name:'Réactiver le filtre · 3'}).click();
+  await hidden.nth(2).waitFor({state:'attached'});
+  await popup.locator('[value=strict]').check();
+  await hidden.nth(3).waitFor({state:'attached'});
+  assert.deepEqual(await hidden.allTextContents(),['Studio','AI-generated visuals','Brand (AI)','Landscape']);
+  await popup.getByText('projets masqués depuis le chargement').waitFor();
+  await popup.locator('#enabled').uncheck();
+  await hidden.first().waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
 });

@@ -26,3 +26,8 @@
   outline-offset: -2px;
   border-radius: 16px;
 }
+/* Behance assigns eight tracks per project and hard-codes the row.
+   Restore auto placement only while a card in that grid is hidden. */
+[class*="CSSGrid-grid-"]:has(> [data-unslop-hidden]) > [class*="Layout-gridItem-"][role="article"] {
+  grid-area: auto / auto / auto / span 8 !important;
+}

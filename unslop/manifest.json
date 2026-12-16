@@ -1,19 +1,68 @@
 {
   "manifest_version": 3,
-  "name": "Unslop pour Pinterest",
-  "version": "1.0.0",
-  "description": "Masque les épingles signalées par Pinterest comme générées ou modifiées par IA.",
-  "permissions": ["storage"],
-  "action": {"default_popup": "popup.html", "default_title":"Unslop"},
-  "icons": {"16":"16.png","48":"48.png","128":"128.png"},
+  "name": "Unslop pour Pinterest et Behance",
+  "version": "1.1.0",
+  "description": "Filtre les épingles et projets associés à l’IA sur Pinterest et Behance.",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Unslop"
+  },
+  "icons": {
+    "16": "16.png",
+    "48": "48.png",
+    "128": "128.png"
+  },
   "content_scripts": [
     {
-      "matches": ["https://*.pinterest.com/*","https://*.pinterest.fr/*","https://*.pinterest.ca/*","https://*.pinterest.co.uk/*","https://*.pinterest.de/*","https://*.pinterest.es/*","https://*.pinterest.it/*"],
-      "js": ["filter.js"], "css":["filter.css"], "run_at":"document_start"
+      "matches": [
+        "https://*.pinterest.com/*",
+        "https://*.pinterest.fr/*",
+        "https://*.pinterest.ca/*",
+        "https://*.pinterest.co.uk/*",
+        "https://*.pinterest.de/*",
+        "https://*.pinterest.es/*",
+        "https://*.pinterest.it/*"
+      ],
+      "js": [
+        "filter.js"
+      ],
+      "css": [
+        "filter.css"
+      ],
+      "run_at": "document_start"
     },
     {
-      "matches": ["https://*.pinterest.com/*","https://*.pinterest.fr/*","https://*.pinterest.ca/*","https://*.pinterest.co.uk/*","https://*.pinterest.de/*","https://*.pinterest.es/*","https://*.pinterest.it/*"],
-      "js":["observe.js"], "world":"MAIN", "run_at":"document_start"
+      "matches": [
+        "https://*.behance.net/*"
+      ],
+      "js": [
+        "behance.js",
+        "filter.js"
+      ],
+      "css": [
+        "filter.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.pinterest.com/*",
+        "https://*.pinterest.fr/*",
+        "https://*.pinterest.ca/*",
+        "https://*.pinterest.co.uk/*",
+        "https://*.pinterest.de/*",
+        "https://*.pinterest.es/*",
+        "https://*.pinterest.it/*",
+        "https://*.behance.net/*"
+      ],
+      "js": [
+        "observe.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
     }
   ]
 }

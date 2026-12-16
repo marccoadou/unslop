@@ -18,9 +18,15 @@ async function stats() {
   const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
   if (!tab) return;
   try {
-    const {count} = await chrome.tabs.sendMessage(tab.id,'stats');
+    const {count,behance} = await chrome.tabs.sendMessage(tab.id,'stats');
     document.querySelector('#count').textContent = count.toLocaleString('fr');
-    document.querySelector('#caption').textContent = count === 1
+    if (behance) {
+      const descriptions = ['Outils et tags IA disponibles.', 'Ajoute les mentions explicites dans les titres.', 'Inclut les mentions ambiguës comme « AI » ou « IA ».'];
+      document.querySelectorAll('fieldset small').forEach((el,i)=>el.textContent=descriptions[i]);
+    }
+    document.querySelector('#caption').textContent = behance
+      ? (count === 1 ? 'projet masqué' : 'projets masqués') + ' depuis le chargement'
+      : count === 1
       ? 'épingle masquée depuis le chargement'
       : 'épingles masquées depuis le chargement';
   } catch { /* No content script in this tab. */ }

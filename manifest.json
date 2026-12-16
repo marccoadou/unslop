@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Unslop pour Pinterest",
-  "version": "1.0.0",
-  "description": "Masque les épingles signalées par Pinterest comme générées ou modifiées par IA.",
+  "name": "Unslop pour Pinterest et Behance",
+  "version": "1.1.0",
+  "description": "Filtre les épingles et projets associés à l’IA sur Pinterest et Behance.",
   "permissions": [
     "storage"
   ],
@@ -36,13 +36,27 @@
     },
     {
       "matches": [
+        "https://*.behance.net/*"
+      ],
+      "js": [
+        "unslop/behance.js",
+        "unslop/filter.js"
+      ],
+      "css": [
+        "unslop/filter.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
         "https://*.pinterest.com/*",
         "https://*.pinterest.fr/*",
         "https://*.pinterest.ca/*",
         "https://*.pinterest.co.uk/*",
         "https://*.pinterest.de/*",
         "https://*.pinterest.es/*",
-        "https://*.pinterest.it/*"
+        "https://*.pinterest.it/*",
+        "https://*.behance.net/*"
       ],
       "js": [
         "unslop/observe.js"

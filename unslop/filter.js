@@ -1,4 +1,5 @@
 (() => {
+  const behance = globalThis.unslopBehance;
   const modes = {
     declared: [11,12,17,18],
     standard: [11,12,16,17,18],
@@ -8,6 +9,13 @@
   const marker = 'data-unslop-hidden';
   let enabled = true, mode = 'standard', pending = false;
   function remember(id, type) {
+    if (behance) {
+      if (/^\d+$/.test(id) && type && typeof type === 'object') {
+        const rank = behance.level(type);
+        if (rank) types.set(id, Math.min(rank, types.get(id) || Infinity));
+      }
+      return;
+    }
     if (!/^[\w-]{1,256}$/.test(id) || !modes.strict.includes(type)) return;
     types.set(id, type);
   }
@@ -30,10 +38,12 @@
     for (const script of document.querySelectorAll('script[type="application/json"],script#__PWS_INITIAL_PROPS__,script#__PWS_DATA__')) {
       if (parsed.has(script) || !script.textContent) continue;
       parsed.add(script);
-      if (!script.textContent.includes('digital_media_source_type')) continue;
+      if (behance && script.id !== 'beconfig-store_state') continue;
+      if (!behance && !script.textContent.includes('digital_media_source_type')) continue;
       try {
         JSON.parse(script.textContent, (_, row) => {
-          if (row?.id && row.digital_media_source_type) remember(String(row.id),row.digital_media_source_type);
+          if (behance && row?.id && (row.covers || row.__typename === 'Project')) remember(String(row.id),row);
+          if (!behance && row?.id && row.digital_media_source_type) remember(String(row.id),row.digital_media_source_type);
           return row;
         });
       } catch { /* Ignore incomplete hydration chunks. */ }
@@ -93,7 +103,15 @@
     initialData();
     const hidden = new Set(), grids = new Set(), collapsed = new Set();
     const matches = new Set();
-    if (enabled && types.size) {
+    if (enabled && behance) {
+      for (const [item,id] of behance.cards(mode,types)) {
+        matches.add(item);
+        if (!comparing) {
+          counted.add(id);
+          hidden.add(item);
+        }
+      }
+    } else if (enabled && types.size) {
       const selector = '[data-test-id="grid-item"],[data-grid-item]';
       for (const item of document.querySelectorAll(selector + ',[data-test-id="pin"]')) {
         if (item.parentElement.closest(selector)) continue;
@@ -114,7 +132,7 @@
       }
     }
     if (document.body && !control.isConnected) document.body.append(control);
-    const label = comparing ? 'Réactiver le filtre' : 'Voir les épingles filtrées';
+    const label = comparing ? 'Réactiver le filtre' : behance ? 'Voir les projets filtrés' : 'Voir les épingles filtrées';
     const text = label + ' · ' + matches.size;
     if (control.textContent !== text) control.textContent = text;
     control.hidden = !enabled || (!comparing && !matches.size);
@@ -136,7 +154,7 @@
   new MutationObserver(records => {
     if (records.some(r => r.attributeName !== 'style' || r.target.matches('[data-grid-item],[data-test-id="grid-item"]'))) schedule();
   }).observe(document, {
-    subtree:true, childList:true, attributes:true, attributeFilter:['style','href','data-test-id','data-grid-item']
+    subtree:true, childList:true, characterData:!!behance, attributes:true, attributeFilter:[...(behance ? ['aria-label','title'] : ['style']),'href','data-test-id','data-grid-item']
   });
   function configure(settings) {
     enabled = settings.enabled !== false;
@@ -147,6 +165,6 @@
   chrome.storage.local.get(['enabled','mode']).then(configure);
   chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode']).then(configure));
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message === 'stats') reply({count:counted.size});
+    if (message === 'stats') reply({count:counted.size,behance:!!behance});
   });
 })();

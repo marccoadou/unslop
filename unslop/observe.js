@@ -1,11 +1,15 @@
 // Page world. Observe copies only, without modifying Pinterest's data or promises.
 (() => {
+  const behance = /(^|\.)behance\.net$/.test(location.hostname);
   function collect(root) {
     const stack = [root], hits = [];
     while (stack.length) {
       const row = stack.pop();
       if (!row || typeof row !== 'object') continue;
-      if (row.id && Number.isInteger(row.digital_media_source_type)) {
+      if (behance && row.id && (row.covers || row.__typename === 'Project')) {
+        const {name,tools,tags} = row;
+        hits.push([String(row.id), {name,tools,tags}]);
+      } else if (!behance && row.id && Number.isInteger(row.digital_media_source_type)) {
         hits.push([String(row.id), row.digital_media_source_type]);
       }
       for (const key of Object.keys(row)) {
@@ -17,6 +21,7 @@
 
   function relevant(url) {
     const u = new URL(url, location.href);
+    if (behance) return u.origin === location.origin && /^\/graphql(?:\/|$)/.test(u.pathname);
     return u.origin === location.origin && /^\/(resource\/\w+\/get\/|graphql\/)/.test(u.pathname);
   }
 
