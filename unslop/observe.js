@@ -9,8 +9,8 @@
       if (behance && row.id && (row.covers || row.__typename === 'Project')) {
         const {name,tools,tags} = row;
         hits.push([String(row.id), {name,tools,tags}]);
-      } else if (!behance && row.id && Number.isInteger(row.digital_media_source_type)) {
-        hits.push([String(row.id), row.digital_media_source_type]);
+      } else if (!behance && row.id && (row.is_promoted === true || Number.isInteger(row.digital_media_source_type))) {
+        hits.push([String(row.id), row.digital_media_source_type, row.is_promoted]);
       }
       for (const key of Object.keys(row)) {
         if (typeof row[key] === 'object' && row[key]) stack.push(row[key]);

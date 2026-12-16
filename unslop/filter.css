@@ -1,4 +1,14 @@
-/* Keep Pinterest's measured grid wrapper mounted for its layout observer. */
+/* Preserve absolute tiles for Pinterest's measurements without leaving
+   invisible click targets over the cards shifted into their place. */
+/* Descendants can override inherited visibility. Clip the complete layer
+   so a carousel cannot paint or receive clicks behind the next pin. */
+[data-unslop-masked] {
+  clip-path: inset(50%) !important;
+  opacity: 0 !important;
+  transition: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 [data-unslop-hidden] { display: none !important; }
 :is([data-grid-item],[data-test-id="grid-item"])[style*="--unslop-y:"] {
   translate: 0 var(--unslop-y) !important;

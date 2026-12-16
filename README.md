@@ -26,6 +26,10 @@ Ces indices peuvent produire des faux positifs ou manquer des projets. Les résu
 
 ### Pinterest
 
+La commande **Resserrer la grille Pinterest** rapproche les cartes après filtrage. Si des images se chevauchent, la désactiver conserve les positions natives des cartes absolues et laisse des espaces aux emplacements masqués. Les filtres et la comparaison restent disponibles.
+
+L’option **Masquer les publicités** est activée par défaut. Elle masque les cartes identifiées par le champ `is_promoted` ou une mention publicitaire reconnue en français ou en anglais. La comparaison les révèle avec les épingles IA. Désactiver cette option laisse le filtre IA actif, y compris pour les publicités qui répondent aussi aux critères IA. La pause générale suspend les deux filtres. Les annonces restent téléchargées par Pinterest.
+
 | Mode | Codes de digital_media_source_type |
 | --- | --- |
 | Déclaré | 11, 12, 17, 18 |

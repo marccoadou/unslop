@@ -19,8 +19,9 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await ctx.route('https://www.pinterest.fr/**',route=>{
     const url=route.request().url();
     if(url.includes('/resource/'))return route.fulfill({json:{resource_response:{data:{results:
-      url.includes('Homefeed')?[pin(2,16),pin(3,15),pin(4,8)]:[pin(5,18),pin(6,12),pin(7,17)]}}}});
+      url.includes('Homefeed')?[pin(2,16),pin(3,15),pin(4,8),{id:"ad_123",is_promoted:true}]:[pin(5,18),pin(6,12),pin(7,17)]}}}});
     return route.fulfill({contentType:'text/html',body:`<script type="application/json" id="__PWS_INITIAL_PROPS__">${JSON.stringify([pin(1,11)])}</script>
+    <script type="application/json">[{"id":"ad-42","is_promoted":true},{"id":"42","is_promoted":false}]</script>
     <main>${[1,2,3,4].map(card).join('')}</main><a href="/pin/1/">detail</a>`});
   });
   await page.goto('https://www.pinterest.fr/');
@@ -29,7 +30,7 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   assert.equal(await page.getByText('detail').isVisible(),true);
   await page.evaluate(async html=>{
     const json=await (await fetch('/resource/UserHomefeedResource/get/')).json();
-    if(json.resource_response.data.results.length!==3)throw Error('modified response');
+    if(json.resource_response.data.results.length!==4)throw Error('modified response');
     const req=new XMLHttpRequest();
     req.open('GET','/resource/RelatedModulesResource/get/');
     req.responseType='json';
@@ -64,12 +65,57 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await hidden.nth(3).waitFor({state:'attached'});
   await page.locator('main a').first().evaluate(el=>el.href='/pin/99/');
   await hidden.nth(3).waitFor({state:'detached'});
+  // Pinterest keeps explicit coordinates even when rows outside the viewport
+  // are unmounted. A gap must not be mistaken for one giant hidden pin.
+  await page.evaluate(html=>{
+    const grid=document.querySelector('main');
+    grid.innerHTML=html;
+    grid.style.cssText='position:relative;height:3600px';
+    const positions=[[0,0],[0,200],[240,0],[240,200],[0,1400]];
+    [...grid.children].forEach((el,i)=>{
+      const [x,y]=positions[i];
+      el.style.cssText='position:absolute;width:220px;transform:translate('+x+'px,'+y+'px)';
+      el.firstChild.style.cssText='height:184px;display:block';
+    });
+  },[1,4,8,9,10].map(card).join(''));
+  const tiles=page.locator('main > div');
+  const positions=()=>tiles.evaluateAll(items=>items.map(el=>Math.round(el.getBoundingClientRect().top-el.parentElement.getBoundingClientRect().top)));
+  await page.waitForFunction(()=>document.querySelector('main > div').getBoundingClientRect().height===184);
+  await page.waitForFunction(()=>document.querySelector('main > div:nth-child(2)').getBoundingClientRect().top===document.querySelector('main').getBoundingClientRect().top);
+  assert.deepEqual(await positions(),[0,0,0,200,1200]);
+  assert.equal(await tiles.first().isVisible(),false);
+  assert.equal(await tiles.nth(1).evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(rect.left+10,rect.top+10));
+  }),true);
+  await tiles.nth(1).evaluate(el=>el.remove());
+  await page.evaluate(()=>window.scrollTo(0,1050));
+  const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await settle();
+  assert.deepEqual(await positions(),[0,0,200,1200]);
+  await tiles.first().locator('a').evaluate(a=>a.style.height='244px');
+  await page.waitForFunction(()=>document.querySelector('main').lastElementChild.style.getPropertyValue('--unslop-y')==='-260px');
+  assert.deepEqual(await positions(),[0,0,200,1140]);
+  await tiles.first().locator('a').evaluate(a=>a.style.height='184px');
+  await page.setViewportSize({width:980,height:600});
+  await settle();
+  assert.deepEqual(await positions(),[0,0,200,1200]);
+  await page.locator('#unslop-compare').click();
+  await marked.first().waitFor({state:'attached'});
+  assert.deepEqual(await positions(),[0,0,200,1400]);
+  await page.locator('#unslop-compare').click();
+  await marked.first().waitFor({state:'detached'});
+  assert.deepEqual(await positions(),[0,0,200,1200]);
+  await tiles.first().locator('a').evaluate(a=>a.href='/pin/101/');
+  await settle();
+  assert.deepEqual(await positions(),[0,0,200,1400]);
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.evaluate(html=>{
     const grid=document.querySelector('main');
     grid.innerHTML=html;
     grid.style.position='relative';
     [...grid.children].forEach((el,i)=>{
-      el.style.cssText='position:absolute;transform:translateY('+i*200+'px)';
+      el.style.cssText='position:absolute;height:184px;transform:translateY('+i*200+'px)';
     });
   },[1,4,5,8].map(card).join(''));
   await page.waitForFunction(()=>document.querySelector('main').lastElementChild.style.getPropertyValue('--unslop-y')==='-400px');
@@ -80,6 +126,117 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   assert.equal(await marked.count(),0);
   await page.waitForFunction(()=>!document.querySelector('[style*="--unslop-y"]'));
   assert.equal(await hidden.count(),0);
+  await page.evaluate(html=>document.querySelector('main').innerHTML=html,
+    ['ad-42','ad_123',42,1].map(card).join('') +
+    '<div data-grid-item><a href="https://example.org">Store</a><span>Sponsorisé&#8203;</span></div>' +
+    '<div data-grid-item><a href="/pin/100/">Sponsored design</a></div>');
+  await popup.locator('#enabled').check();
+  await hidden.nth(3).waitFor({state:'attached'});
+  assert.deepEqual(await hidden.allTextContents(),['ad-42','ad_123','1','StoreSponsorisé\u200b']);
+  await page.getByRole('button',{name:'Voir les épingles filtrées · 4'}).click();
+  await marked.nth(3).waitFor();
+  await page.locator('#unslop-compare').click();
+  await hidden.nth(3).waitFor({state:'attached'});
+  // Unmarked sibling ads and native translated cards must not be skipped
+  // when moving pins up the column.
+  await page.evaluate(html=>{
+    const main=document.querySelector('main');
+    main.innerHTML=html;
+    [...main.children].forEach((el,i)=>{
+      el.style.cssText='position:absolute;width:220px;height:124px;transform:translateY('+i*140+'px)';
+    });
+  },card(1)+'<div style=""><a href="/pin/55/">Brand</a><span>Spon&#8203;sorisé</span></div>'+card(42)+card(43));
+  await settle();
+  assert.equal(await tiles.nth(1).isVisible(),false);
+  assert.deepEqual(await positions(),[0,140,0,140]);
+  await popup.locator('#compactGrid').uncheck();
+  await page.waitForFunction(()=>!document.querySelector('[style*="--unslop-y"]'));
+  assert.deepEqual(await positions(),[0,140,280,420]);
+  assert.equal(await tiles.nth(1).isVisible(),false);
+  assert.equal(await tiles.first().isVisible(),false);
+  await popup.locator('#compactGrid').check();
+  await page.waitForFunction(()=>document.querySelector('[style*="--unslop-y"]'));
+  assert.deepEqual(await positions(),[0,140,0,140]);
+  await page.locator('#unslop-compare').click();
+  await marked.nth(1).waitFor({state:'attached'});
+  assert.deepEqual(await positions(),[0,140,280,420]);
+  await page.locator('#unslop-compare').click();
+  await marked.first().waitFor({state:'detached'});
+  await tiles.nth(1).evaluate(el=>el.innerHTML='<a href="/pin/54/">Ordinary card</a>');
+  await settle();
+  assert.equal(await tiles.nth(1).isVisible(),true);
+  assert.deepEqual(await positions(),[0,140,280,420]);
+  await tiles.nth(1).evaluate(el=>{
+    el.setAttribute('data-grid-item','true');
+    el.style.transform='none';
+    el.style.translate='0px 140px';
+  });
+  await settle();
+  assert.deepEqual(await positions(),[0,140,280,420]);
+  // A promoted carousel can explicitly restore visibility on its descendants.
+  // Compare actual pixels with the ad removed from paint, including the area
+  // below the shorter replacement tile.
+  await page.evaluate(html=>{
+    const grid=document.querySelector('main');
+    grid.innerHTML=html;
+    grid.style.cssText='position:relative;width:220px;height:560px;background:white';
+    [...grid.children].forEach((el,i)=>{
+      el.style.cssText='position:absolute;width:220px;height:'+(i?120:380)+'px;transform:translateY('+(i*396)+'px)';
+    });
+  },'<div data-grid-item><div style="background:red;height:100%;visibility:visible!important;pointer-events:auto!important"><a href="/pin/ad-42/">Brand</a><span>Sponsorisé</span></div></div>'+card(42));
+  await page.locator('[data-unslop-masked]').waitFor({state:'attached'});
+  const grid=page.locator('main');
+  assert.equal(await tiles.first().evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(rect.left+10,rect.top+250));
+  }),false);
+  const actual=await grid.screenshot();
+  await tiles.first().evaluate(el=>el.style.setProperty('opacity','0','important'));
+  assert.ok(actual.equals(await grid.screenshot()),'Sponsored pixels leaked behind the next tile');
+  await tiles.first().evaluate(el=>el.style.removeProperty('opacity'));
+  await page.locator('#unslop-compare').click();
+  await marked.first().waitFor({state:'attached'});
+  assert.equal(await tiles.first().evaluate(el=>getComputedStyle(el).opacity),'1');
+  assert.equal(await tiles.first().evaluate(el=>getComputedStyle(el).clipPath),'none');
+  assert.deepEqual(await positions(),[0,396]);
+  await page.locator('#unslop-compare').click();
+  await marked.first().waitFor({state:'detached'});
+  await tiles.first().evaluate(el=>{
+    el.innerHTML='<a href="/pin/44/"><span>Brand</span><span class="badge">Ordinaire</span></a><a href="/pin/45/">Slide 2</a>';
+  });
+  await page.locator('[data-unslop-masked]').waitFor({state:'detached'});
+  await tiles.first().locator('.badge').evaluate(el=>el.firstChild.data='Sponsorisé\u200b');
+  await page.locator('[data-unslop-masked]').waitFor({state:'attached'});
+  await popup.locator('#hideAds').uncheck();
+  await page.locator('[data-unslop-masked]').waitFor({state:'detached'});
+  await popup.locator('#hideAds').check();
+  await page.evaluate(html=>document.querySelector('main').innerHTML=html,
+    card(301)+card(302)+card(303)+card(304)+card(305)+card(306));
+  await settle();
+  const firstFrame=await page.evaluate(async()=>{
+    const items=[...document.querySelector('main').children];
+    items[0].firstChild.setAttribute('aria-label','Sponsorisé par Studio');
+    items[1].dataset.testPinId='ad_123';
+    items[2].innerHTML='<div>Studio <b>Spon</b><i>sorisé</i></div><div data-test-id="pin-promoted-indicator"></div>';
+    items[3].innerHTML='<span>Studio<br>Sponsorisé</span>';
+    items[4].innerHTML='<h3>Sponsored design</h3>';
+    items[5].innerHTML='<a href="/pin/306/">Ordinary</a><a href="/pin/ad-42/">Slide</a>';
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    return items.map(el=>getComputedStyle(el).visibility==='hidden'||getComputedStyle(el).display==='none');
+  });
+  assert.deepEqual(firstFrame,[true,true,true,true,false,true]);
+  await tiles.first().locator('a').evaluate(el=>el.removeAttribute('aria-label'));
+  await settle();
+  assert.equal(await tiles.first().isVisible(),true);
+  await page.evaluate(html=>document.querySelector('main').innerHTML=html,card(1)+card('ad-42'));
+  await hidden.nth(1).waitFor({state:'attached'});
+  await popup.locator('#hideAds').uncheck();
+  await hidden.nth(1).waitFor({state:'detached'});
+  assert.deepEqual(await hidden.allTextContents(),['1']);
+  await popup.reload();
+  await popup.waitForFunction(()=>!document.querySelector('#hideAds').checked);
+  await popup.locator('#enabled').uncheck();
+  await hidden.first().waitFor({state:'detached'});
   const project=(id,title)=>`<div class="Layout-gridItem-x" role="article"><div class="ProjectCover-root-x"><a class="Title-title-x" href="/gallery/${id}/art?tracking_source=midjourney">${title}</a></div></div>`;
   await ctx.route('https://www.behance.net/**',route=>{
     if (route.request().url().endsWith('/graphql')) return route.fulfill({json:{

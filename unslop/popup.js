@@ -1,9 +1,13 @@
+const compactGrid = document.querySelector('#compactGrid');
+const hideAds = document.querySelector('#hideAds');
 const enabled = document.querySelector('#enabled');
 const state = document.querySelector('#state');
 function update() {
   state.textContent = enabled.checked ? 'Activé' : 'En pause';
 }
-chrome.storage.local.get(['enabled','mode']).then(settings => {
+chrome.storage.local.get(['enabled','mode','hideAds','compactGrid']).then(settings => {
+  compactGrid.checked = settings.compactGrid !== false;
+  hideAds.checked = settings.hideAds !== false;
   enabled.checked = settings.enabled !== false;
   for (const radio of document.querySelectorAll('input[name=mode]')) {
     if (radio.value === settings.mode) radio.checked = true;
@@ -12,7 +16,7 @@ chrome.storage.local.get(['enabled','mode']).then(settings => {
 });
 document.addEventListener('change', () => {
   update();
-  chrome.storage.local.set({enabled:enabled.checked,mode:document.querySelector('input[name=mode]:checked').value});
+  chrome.storage.local.set({enabled:enabled.checked,hideAds:hideAds.checked,compactGrid:compactGrid.checked,mode:document.querySelector('input[name=mode]:checked').value});
 });
 async function stats() {
   const [tab] = await chrome.tabs.query({active:true,currentWindow:true});

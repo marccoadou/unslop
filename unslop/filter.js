@@ -10,7 +10,10 @@
   const types = new Map(), counted = new Set();
   const marker = 'data-unslop-hidden';
   let enabled = true, mode = 'standard', pending = false;
-  function remember(id, type) {
+  let hideAds = true, compactGrid = true;
+  const promoted = new Set();
+  const anonymousAds = new WeakMap();
+  function remember(id, type, isPromoted) {
     if (behance) {
       if (/^\d+$/.test(id) && type && typeof type === 'object') {
         const rank = behance.level(type);
@@ -18,8 +21,9 @@
       }
       return;
     }
-    if (!/^[\w-]{1,256}$/.test(id) || !modes.strict.includes(type)) return;
-    types.set(id, type);
+    if (!/^[\w-]{1,256}$/.test(id)) return;
+    if (isPromoted === true) promoted.add(id);
+    if (modes.strict.includes(type)) types.set(id, type);
   }
   function schedule() {
     if (pending) return;
@@ -29,7 +33,7 @@
   document.addEventListener('unslop:pins', event => {
     if (!Array.isArray(event.detail)) return;
     for (const pair of event.detail) {
-      if (Array.isArray(pair) && typeof pair[0] === 'string') remember(pair[0],pair[1]);
+      if (Array.isArray(pair) && typeof pair[0] === 'string') remember(pair[0],pair[1],pair[2]);
     }
     schedule();
   });
@@ -41,42 +45,87 @@
       if (parsed.has(script) || !script.textContent) continue;
       parsed.add(script);
       if (behance && script.id !== 'beconfig-store_state') continue;
-      if (!behance && !script.textContent.includes('digital_media_source_type')) continue;
+      if (!behance && !/digital_media_source_type|is_promoted/.test(script.textContent)) continue;
       try {
-        JSON.parse(script.textContent, (_, row) => {
-          if (behance && row?.id && (row.covers || row.__typename === 'Project')) remember(String(row.id),row);
-          if (!behance && row?.id && row.digital_media_source_type) remember(String(row.id),row.digital_media_source_type);
-          return row;
-        });
+        // Walk objects only. A JSON reviver runs for every scalar in the feed.
+        const stack = [JSON.parse(script.textContent)];
+        while (stack.length) {
+          const row = stack.pop();
+          if (!row || typeof row !== 'object') continue;
+          if (behance && row.id && (row.covers || row.__typename === 'Project')) remember(String(row.id),row);
+          if (!behance && row.id && (row.digital_media_source_type || row.is_promoted === true)) remember(String(row.id),row.digital_media_source_type,row.is_promoted);
+          for (const key of Object.keys(row)) {
+            if (row[key] && typeof row[key] === 'object') stack.push(row[key]);
+          }
+        }
       } catch { /* Ignore incomplete hydration chunks. */ }
     }
   }
 
-  // Masonry grids may keep absolute coordinates after a tile collapses.
+  // Keep the native dimensions: Pinterest measures and recycles these tiles.
+  const gridSelector = '[data-test-id="grid-item"],[data-grid-item]';
+  const measured = new Set();
+  const resizeObserver = new ResizeObserver(schedule);
+  const gutters = new WeakMap();
+  const masked = 'data-unslop-masked';
   // Shift only subsequent siblings in that same column, using original
   // coordinates so repeated passes do not accumulate offsets.
   const shifted = new Set();
   function compact(grids, collapsed) {
+    for (const tile of measured) {
+      if (!collapsed.has(tile)) {
+        resizeObserver.unobserve(tile);
+        measured.delete(tile);
+        tile.removeAttribute(masked);
+      }
+    }
+    for (const tile of collapsed) {
+      if (!tile.hasAttribute(masked)) tile.setAttribute(masked,'');
+      if (measured.has(tile)) continue;
+      measured.add(tile);
+      resizeObserver.observe(tile);
+    }
     const offsets = new Map();
     for (const grid of grids) {
-      const columns = new Map();
+      const columns = new Map(), fixed = [];
       for (const tile of grid.children) {
-        if (!tile.matches('[data-test-id="grid-item"],[data-grid-item]')) continue;
         const css = getComputedStyle(tile);
-        if (css.position !== 'absolute' || (css.translate !== 'none' && !shifted.has(tile))) continue;
-        const matrix = new DOMMatrixReadOnly(css.transform === 'none' ? undefined : css.transform);
-        const x = Math.round(tile.offsetLeft + matrix.m41);
-        const y = tile.offsetTop + matrix.m42;
+        if (css.position !== 'absolute' || css.display === 'none') continue;
+        const rect = tile.getBoundingClientRect();
+        const ours = shifted.has(tile) && tile.style.getPropertyValue('--unslop-y');
+        // A separate ad layer or a card with its own translate can occupy
+        // space even if it is not one of Pinterest's usual grid items.
+        if (!collapsed.has(tile) && (!tile.matches(gridSelector) ||
+            (css.translate !== 'none' && !ours) || tile.style.translate)) {
+          if (rect.height && css.visibility !== 'hidden') fixed.push(rect);
+          continue;
+        }
+        const x = Math.round(rect.left);
+        const y = rect.top - (parseFloat(ours) || 0);
         if (!columns.has(x)) columns.set(x, []);
-        columns.get(x).push({tile,y});
+        columns.get(x).push({tile,y,rect});
       }
       for (const column of columns.values()) {
         column.sort((a,b) => a.y - b.y);
-        let shift = 0;
-        for (const [i,{tile,y}] of column.entries()) {
+        let shift = 0, bottom = -Infinity;
+        for (const [i,{tile,y,rect}] of column.entries()) {
           if (collapsed.has(tile)) {
-            if (column[i+1]) shift += column[i+1].y - y;
-          } else if (shift) offsets.set(tile, -shift + 'px');
+            const next = column[i+1];
+            if (!next) continue;
+            const distance = next.y - y;
+            if (!rect.height || distance <= 0) continue;
+            const gap = distance - rect.height;
+            if (gap >= 0 && gap <= 32) gutters.set(tile, gap);
+            shift += Math.min(distance, rect.height + (gutters.get(tile) ?? 16));
+            continue;
+          }
+          // Stop at fixed cards, even when they span several columns.
+          // Preserve native spacing rather than moving through an unknown slot.
+          if (shift && fixed.some(r => r.right > rect.left && r.left < rect.right &&
+              r.top < y && r.bottom > y - shift - 16)) shift = 0;
+          shift = Math.min(shift, Math.max(0, y - bottom));
+          if (shift) offsets.set(tile, -shift + 'px');
+          bottom = y - shift + rect.height;
         }
       }
     }
@@ -100,6 +149,80 @@
     comparing = !comparing;
     schedule();
   });
+  // Cache only DOM signals. Network metadata and settings can change without
+  // a DOM mutation, so evaluate those against the current maps on each pass.
+  const signals = new WeakMap();
+  const adMarker = '[data-test-id="promoted-pin"],[data-test-id="promoted-indicator"],[data-test-id="pin-promoted-indicator"],[data-test-id="ad-label"],[data-is-promoted="true"]';
+  const clean = s => s.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g,'').trim();
+  const disclosure = /^(?:sponsorisée?|sponsored|promoted)(?:\s+(?:par|by)\s+.+)?$/i;
+  function hasAdLabel(item) {
+    if (item.matches(adMarker) || item.querySelector(adMarker)) return true;
+    const label = node => !node.closest('h1,h2,h3,[data-test-id="pinTitle"]') &&
+      (disclosure.test(clean(node.getAttribute('aria-label') || '')) ||
+       disclosure.test(clean(node.getAttribute('title') || '')));
+    if (label(item) || [...item.querySelectorAll('[aria-label],[title]')].some(label)) return true;
+    if (!/sponsoris|sponsored|promoted/i.test(clean(item.textContent))) return false;
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = walker.currentNode;
+      if (text.parentElement.closest('h1,h2,h3,[data-test-id="pinTitle"],script,style')) continue;
+      if (disclosure.test(clean(text.data)) || disclosure.test(clean(text.parentElement.textContent))) return true;
+    }
+    return false;
+  }
+  function inspect(item) {
+    if (signals.has(item)) return signals.get(item);
+    const ids = new Set();
+    for (const link of item.querySelectorAll('a[href*="/pin/"]')) {
+      const id = link.pathname.match(/^\/pin\/([^/]+)/)?.[1];
+      if (id) ids.add(id);
+    }
+    const links = ids.size;
+    for (const node of [item,...item.querySelectorAll('[data-pin-id],[data-test-pin-id]')]) {
+      const id = node.dataset.pinId || node.dataset.testPinId;
+      if (id) ids.add(id);
+    }
+    const result = {ids:[...ids], ad:hasAdLabel(item),
+      collection:links > 1 || item.querySelectorAll('[data-test-id="pin"]').length > 1};
+    signals.set(item,result);
+    return result;
+  }
+  function matchPin(item) {
+    const {ids,ad,collection} = inspect(item);
+    if (hideAds && (ad || ids.some(id=>promoted.has(id)))) {
+      if (ids.length) return ids[0];
+      if (!anonymousAds.has(item)) anonymousAds.set(item, Symbol());
+      return anonymousAds.get(item);
+    }
+    if (!collection) return ids.find(id=>modes[mode].includes(types.get(id)));
+  }
+
+  const pinSelector = '[data-test-id="pin"]';
+  const tileSelector = gridSelector + ',' + pinSelector;
+  let candidates = new Set(), parents = new Set(), rebuild = true;
+  function indexPins() {
+    candidates = new Set();
+    parents = new Set();
+    for (const tile of document.querySelectorAll(gridSelector)) {
+      if (tile.parentElement.closest(gridSelector)) continue;
+      candidates.add(tile);
+      parents.add(tile.parentElement);
+    }
+    // Include unmarked siblings, even before a disclosure is inserted.
+    for (const parent of parents) {
+      for (const child of parent.children) {
+        if (!candidates.has(child) && getComputedStyle(child).position === 'absolute') candidates.add(child);
+      }
+    }
+    if (!location.pathname.startsWith('/pin/')) {
+      for (const pin of document.querySelectorAll(pinSelector)) {
+        let ancestor = pin.parentElement;
+        while (ancestor && !candidates.has(ancestor)) ancestor = ancestor.parentElement;
+        if (!ancestor) candidates.add(pin);
+      }
+    }
+    rebuild = false;
+  }
   function render() {
     pending = false;
     if (!dribbble) initialData();
@@ -113,23 +236,17 @@
           hidden.add(item);
         }
       }
-    } else if (enabled && types.size) {
-      const selector = '[data-test-id="grid-item"],[data-grid-item]';
-      for (const item of document.querySelectorAll(selector + ',[data-test-id="pin"]')) {
-        if (item.parentElement.closest(selector)) continue;
-        if (!item.matches(selector) && location.pathname.startsWith('/pin/')) continue;
-        const link = item.querySelector('a[href^="/pin/"],a[href*=".pinterest.com/pin/"],a[href*=".pinterest.fr/pin/"]');
-        const id = link?.pathname.match(/^\/pin\/([^/]+)/)?.[1];
-        if (!id || !modes[mode].includes(types.get(id))) continue;
-        // Never collapse a collection containing several distinct pins.
-        if ([...item.querySelectorAll('a[href*="/pin/"]')].some(a => a.pathname.split('/')[2] !== id)) continue;
+    } else if (enabled && (types.size || hideAds)) {
+      if (rebuild) indexPins();
+      for (const item of candidates) {
+        const id = matchPin(item);
+        if (!id) continue;
         matches.add(item);
         if (comparing) continue;
         counted.add(id);
         if (getComputedStyle(item).position === 'absolute') {
-          grids.add(item.parentElement);
+          if (compactGrid) grids.add(item.parentElement);
           collapsed.add(item);
-          for (const child of item.children) hidden.add(child);
         } else hidden.add(item);
       }
     }
@@ -145,6 +262,8 @@
     if (comparing) for (const tile of matches) {
       if (!tile.hasAttribute('data-unslop-preview')) tile.setAttribute('data-unslop-preview','');
     }
+    for (const tile of early) if (!collapsed.has(tile)) tile.removeAttribute(masked);
+    early.clear();
     compact(grids, collapsed);
     for (const el of document.querySelectorAll('[' + marker + ']')) {
       if (!hidden.has(el)) el.removeAttribute(marker);
@@ -153,22 +272,65 @@
   }
 
   window.addEventListener('resize', schedule);
-  new MutationObserver(records => {
-    if (records.some(r => r.attributeName !== 'style' || r.target.matches('[data-grid-item],[data-test-id="grid-item"]'))) schedule();
-  }).observe(document, {
-    subtree:true, childList:true, characterData:!!gallery, attributes:true,
+  // Mask new matches in the mutation microtask, before the next paint.
+  // Leave geometry reads and column movement to a single animation frame.
+  const early = new Set();
+  function onChanges(records) {
+    if (gallery) return schedule();
+    const dirty = new Set();
+    let layout = false;
+    for (const r of records) {
+      const target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!target || target === control) continue;
+      if (r.attributeName === 'style') {
+        if (parents.has(target.parentElement) && !target.matches(gridSelector)) rebuild = true;
+        if (candidates.has(target)) layout = true;
+        continue;
+      }
+      if (r.attributeName === 'data-grid-item' || r.attributeName === 'data-test-id') rebuild = true;
+      if (r.type === 'childList') {
+        for (const node of [...r.addedNodes,...r.removedNodes]) {
+          if (node.nodeType !== 1) continue;
+          if (parents.has(target) || node.matches(tileSelector) || node.querySelector(tileSelector)) rebuild = true;
+          if (node.matches('script') || node.querySelector('script')) layout = true;
+        }
+      }
+      let tile = target;
+      while (tile && !candidates.has(tile)) tile = tile.parentElement;
+      if (tile) dirty.add(tile);
+      if (target.tagName === 'SCRIPT') layout = true;
+    }
+    if (!dirty.size && !rebuild && !layout) return;
+    if (rebuild) {
+      const previous = candidates;
+      indexPins();
+      for (const item of candidates) if (!previous.has(item)) dirty.add(item);
+    }
+    for (const tile of dirty) {
+      signals.delete(tile);
+      if (enabled && !comparing && candidates.has(tile) && matchPin(tile)) {
+        tile.setAttribute(masked,'');
+        early.add(tile);
+      }
+    }
+    schedule();
+  }
+  new MutationObserver(onChanges).observe(document, {
+    subtree:true, childList:true, characterData:true, attributes:true,
     attributeFilter:dribbble
       ? ['href','aria-label','title','alt','data-tags','data-shot-tags','data-title','data-shot-title','data-shot-description','data-shot-id']
-      : [...(behance ? ['aria-label','title'] : ['style']),'href','data-test-id','data-grid-item']
+      : [...(behance ? ['aria-label','title'] : ['style','title','aria-label','data-is-promoted','data-pin-id','data-test-pin-id']),'href','data-test-id','data-grid-item']
   });
   function configure(settings) {
     enabled = settings.enabled !== false;
+    hideAds = settings.hideAds !== false;
+    compactGrid = settings.compactGrid !== false;
     if (!enabled) comparing = false;
     mode = Object.hasOwn(modes,settings.mode) ? settings.mode : 'standard';
     schedule();
   }
-  chrome.storage.local.get(['enabled','mode']).then(configure);
-  chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode']).then(configure));
+  chrome.storage.local.get(['enabled','mode','hideAds','compactGrid']).then(configure);
+  chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode','hideAds','compactGrid']).then(configure));
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message === 'stats') reply({count:counted.size,behance:!!behance,dribbble:!!dribbble});
   });
