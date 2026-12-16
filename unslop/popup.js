@@ -18,13 +18,17 @@ async function stats() {
   const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
   if (!tab) return;
   try {
-    const {count,behance} = await chrome.tabs.sendMessage(tab.id,'stats');
+    const {count,behance,dribbble} = await chrome.tabs.sendMessage(tab.id,'stats');
     document.querySelector('#count').textContent = count.toLocaleString('fr');
-    if (behance) {
-      const descriptions = ['Outils et tags IA disponibles.', 'Ajoute les mentions explicites dans les titres.', 'Inclut les mentions ambiguës comme « AI » ou « IA ».'];
+    if (behance || dribbble) {
+      const descriptions = dribbble
+        ? ['Tags explicites de génération IA.', 'Ajoute les mentions explicites dans les titres et descriptions.', 'Inclut les mentions ambiguës comme « AI » ou « IA ».']
+        : ['Outils et tags IA disponibles.', 'Ajoute les mentions explicites dans les titres.', 'Inclut les mentions ambiguës comme « AI » ou « IA ».'];
       document.querySelectorAll('fieldset small').forEach((el,i)=>el.textContent=descriptions[i]);
     }
-    document.querySelector('#caption').textContent = behance
+    document.querySelector('#caption').textContent = dribbble
+      ? (count === 1 ? 'création masquée' : 'créations masquées') + ' depuis le chargement'
+      : behance
       ? (count === 1 ? 'projet masqué' : 'projets masqués') + ' depuis le chargement'
       : count === 1
       ? 'épingle masquée depuis le chargement'

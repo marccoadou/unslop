@@ -1,16 +1,22 @@
-# Unslop pour Pinterest et Behance
+# Unslop pour Pinterest, Behance et Dribbble
 
 ## Installation dans Chrome
 
 1. Ouvrir `chrome://extensions` et activer le mode développeur.
 2. Cliquer sur **Charger l’extension non empaquetée** et sélectionner la racine du projet ou son sous-dossier `unslop`. Choisir un seul des deux pour éviter un double chargement. Pour la version ZIP, extraire l’archive et sélectionner le dossier contenant `manifest.json`.
-3. Recharger les onglets Pinterest et Behance déjà ouverts. Épingler Unslop depuis le menu Extensions pour accéder aux réglages.
+3. Recharger les onglets Pinterest, Behance et Dribbble déjà ouverts. Épingler Unslop depuis le menu Extensions pour accéder aux réglages.
 
 ## Utilisation
 
-Le bouton **Voir les épingles filtrées** ou **Voir les projets filtrés** apparaît en bas à gauche quand la grille contient des épingles masquées. Il affiche leur nombre dans la grille chargée. Cliquer pour les révéler avec un contour orange, puis sur **Réactiver le filtre** pour les masquer. La comparaison reste limitée à cet onglet jusqu’au rechargement. Pour désactiver le filtre partout sans contour, utiliser l’interrupteur du menu Unslop.
+Le bouton **Voir les épingles filtrées**, **Voir les projets filtrés** ou **Voir les créations filtrées** apparaît en bas à gauche quand la grille contient des cartes masquées. Il affiche leur nombre dans la grille chargée. Cliquer pour les révéler avec un contour orange, puis sur **Réactiver le filtre** pour les masquer. La comparaison reste limitée à cet onglet jusqu’au rechargement. Pour désactiver le filtre partout sans contour, utiliser l’interrupteur du menu Unslop.
 
-Le mode Standard est actif par défaut. Les réglages sont communs aux deux sites et s’appliquent aux onglets ouverts. Le compteur cumule les identifiants distincts masqués dans l’onglet depuis le chargement du document, y compris si le filtre est ensuite suspendu. Recharger la page le remet à zéro.
+Le mode Standard est actif par défaut. Les réglages sont communs aux trois sites et s’appliquent aux onglets ouverts. Le compteur cumule les identifiants distincts masqués dans l’onglet depuis le chargement du document, y compris si le filtre est ensuite suspendu. Recharger la page le remet à zéro.
+
+### Dribbble
+
+Sur les grilles de shots, **Déclaré** recherche des tags explicites tels que `ai-generated` et `midjourney`. **Standard** ajoute les titres, descriptions et textes alternatifs disponibles sur la carte. **Strict** inclut les mentions ambiguës comme « AI » et « IA ». Ainsi, « AI SaaS Dashboard » reste visible en mode Standard en l’absence d’autre indice.
+
+Unslop ne consulte ni les fiches individuelles ni les réponses réseau de Dribbble. Si les cartes ne contiennent aucun indice, elles restent visibles. Les sélecteurs ont été testés sur une grille simulée. La vérification anti-robot a empêché le test sur le site en direct.
 
 ### Behance
 
@@ -32,8 +38,8 @@ Les codes proviennent du client web observé de Pinterest. Le code 15 est un ajo
 
 Le script de page observe les réponses JSON de fetch et XMLHttpRequest sur Pinterest et les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Aucune requête externe supplémentaire. Seuls le mode et l’état du filtre sont conservés dans le stockage local de Chrome.
 
-Les domaines pris en charge sont behance.net, pinterest.com, .fr, .ca, .co.uk, .de, .es et .it, y compris leurs sous-domaines. Les changements de structure du site, certaines annonces et les grilles virtualisées peuvent laisser passer des cartes ou créer des espaces pendant le défilement.
+Les domaines pris en charge sont dribbble.com, behance.net, pinterest.com, .fr, .ca, .co.uk, .de, .es et .it, y compris leurs sous-domaines. Les changements de structure du site, certaines annonces et les grilles virtualisées peuvent laisser passer des cartes ou créer des espaces pendant le défilement.
 
 ## Tests hors ligne
 
-Avec Node.js et npm, exécuter `npm ci`, puis `npx playwright install chromium --no-shell` et `npm test`. Le test charge l’extension dans Chromium et simule les réponses de Pinterest et Behance. Utiliser `npm run package` pour reconstruire Unslop.zip avec zip.
+Avec Node.js et npm, exécuter `npm ci`, puis `npx playwright install chromium --no-shell` et `npm test`. Le test charge l’extension dans Chromium et simule les réponses de Pinterest, Behance et Dribbble. Utiliser `npm run package` pour reconstruire Unslop.zip avec zip.

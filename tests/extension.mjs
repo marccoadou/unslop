@@ -112,5 +112,37 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await popup.getByText('projets masqués depuis le chargement').waitFor();
   await popup.locator('#enabled').uncheck();
   await hidden.first().waitFor({state:'detached'});
+  const shot=(id,title,extra='')=>`<li id="screenshot-${id}" class="shot-thumbnail">
+    <a href="/shots/${id}-work?search=midjourney" aria-label="View ${title}">${title}</a>
+    <a href="/designer">Midjourney Studio</a>${extra}</li>`;
+  await ctx.route('https://dribbble.com/**',route=>route.fulfill({contentType:'text/html',body:`
+    <h1>Midjourney</h1><ul>
+    ${shot(1,'Studio','<a href="/tags/ai-generated">AI generated</a>')}
+    ${shot(2,'AI SaaS Dashboard')}${shot(3,'Portrait made with AI')}
+    ${shot(4,'Landscape')}${shot(5,'Branding')}
+    </ul><article><a href="/shots/6-art">AI Art</a><a href="/shots/7-design">Design</a></article>`}));
+  await page.goto('https://dribbble.com/tags/midjourney');
+  await popup.locator('[value=declared]').check();
+  await popup.locator('#enabled').check();
+  await page.getByRole('button',{name:'Voir les créations filtrées · 1'}).waitFor();
+  assert.equal(await hidden.first().getAttribute('id'),'screenshot-1');
+  await popup.locator('[value=standard]').check();
+  await page.getByRole('button',{name:'Voir les créations filtrées · 2'}).click();
+  await marked.nth(1).waitFor();
+  await page.evaluate(html=>document.querySelector('ul').insertAdjacentHTML('beforeend',html),shot(8,'Stable Diffusion'));
+  await marked.nth(2).waitFor();
+  await page.getByRole('button',{name:'Réactiver le filtre · 3'}).click();
+  await hidden.nth(2).waitFor({state:'attached'});
+  assert.equal(await page.locator('#screenshot-2').isVisible(),true);
+  await page.locator('#screenshot-4').evaluate(el=>el.dataset.shotTags='["midjourney"]');
+  await hidden.nth(3).waitFor({state:'attached'});
+  await page.locator('#screenshot-4').evaluate(el=>delete el.dataset.shotTags);
+  await hidden.nth(3).waitFor({state:'detached'});
+  await popup.locator('[value=strict]').check();
+  await hidden.nth(3).waitFor({state:'attached'});
+  assert.deepEqual(await hidden.evaluateAll(items=>items.map(el=>el.id)),['screenshot-1','screenshot-2','screenshot-3','screenshot-8']);
+  await popup.getByText('créations masquées depuis le chargement').waitFor();
+  await popup.locator('#enabled').uncheck();
+  await hidden.first().waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
 });

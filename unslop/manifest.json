@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Unslop pour Pinterest et Behance",
-  "version": "1.1.0",
-  "description": "Filtre les épingles et projets associés à l’IA sur Pinterest et Behance.",
+  "name": "Unslop pour Pinterest, Behance et Dribbble",
+  "version": "1.2.0",
+  "description": "Filtre les créations associées à l’IA sur Pinterest, Behance et Dribbble.",
   "permissions": [
     "storage"
   ],
@@ -40,6 +40,19 @@
       ],
       "js": [
         "behance.js",
+        "filter.js"
+      ],
+      "css": [
+        "filter.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.dribbble.com/*"
+      ],
+      "js": [
+        "dribbble.js",
         "filter.js"
       ],
       "css": [

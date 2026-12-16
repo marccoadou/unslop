@@ -1,5 +1,7 @@
 (() => {
   const behance = globalThis.unslopBehance;
+  const dribbble = globalThis.unslopDribbble;
+  const gallery = dribbble || behance;
   const modes = {
     declared: [11,12,17,18],
     standard: [11,12,16,17,18],
@@ -100,11 +102,11 @@
   });
   function render() {
     pending = false;
-    initialData();
+    if (!dribbble) initialData();
     const hidden = new Set(), grids = new Set(), collapsed = new Set();
     const matches = new Set();
-    if (enabled && behance) {
-      for (const [item,id] of behance.cards(mode,types)) {
+    if (enabled && gallery) {
+      for (const [item,id] of gallery.cards(mode,types)) {
         matches.add(item);
         if (!comparing) {
           counted.add(id);
@@ -132,7 +134,7 @@
       }
     }
     if (document.body && !control.isConnected) document.body.append(control);
-    const label = comparing ? 'Réactiver le filtre' : behance ? 'Voir les projets filtrés' : 'Voir les épingles filtrées';
+    const label = comparing ? 'Réactiver le filtre' : dribbble ? 'Voir les créations filtrées' : behance ? 'Voir les projets filtrés' : 'Voir les épingles filtrées';
     const text = label + ' · ' + matches.size;
     if (control.textContent !== text) control.textContent = text;
     control.hidden = !enabled || (!comparing && !matches.size);
@@ -154,7 +156,10 @@
   new MutationObserver(records => {
     if (records.some(r => r.attributeName !== 'style' || r.target.matches('[data-grid-item],[data-test-id="grid-item"]'))) schedule();
   }).observe(document, {
-    subtree:true, childList:true, characterData:!!behance, attributes:true, attributeFilter:[...(behance ? ['aria-label','title'] : ['style']),'href','data-test-id','data-grid-item']
+    subtree:true, childList:true, characterData:!!gallery, attributes:true,
+    attributeFilter:dribbble
+      ? ['href','aria-label','title','alt','data-tags','data-shot-tags','data-title','data-shot-title','data-shot-description','data-shot-id']
+      : [...(behance ? ['aria-label','title'] : ['style']),'href','data-test-id','data-grid-item']
   });
   function configure(settings) {
     enabled = settings.enabled !== false;
@@ -165,6 +170,6 @@
   chrome.storage.local.get(['enabled','mode']).then(configure);
   chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode']).then(configure));
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message === 'stats') reply({count:counted.size,behance:!!behance});
+    if (message === 'stats') reply({count:counted.size,behance:!!behance,dribbble:!!dribbble});
   });
 })();
