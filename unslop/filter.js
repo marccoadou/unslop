@@ -10,7 +10,7 @@
   const types = new Map(), counted = new Set();
   const marker = 'data-unslop-hidden';
   let enabled = true, mode = 'standard', pending = false;
-  let hideAds = true, compactGrid = true;
+  let hideAds = true, compactGrid = false;
   const promoted = new Set();
   const anonymousAds = new WeakMap();
   function remember(id, type, isPromoted) {
@@ -141,12 +141,79 @@
 
   // Compare only in this tab, without touching the global pause setting.
   let comparing = false;
+  // Recently excluded pins have no DOM tile. Preview them outside the grid.
+  const excluded = new Map();
+  const panel = document.createElement('aside');
+  panel.id = 'unslop-recent';
+  panel.setAttribute('aria-label','Épingles retirées avant affichage');
+  let panelDirty = true;
+  let route = location.pathname + location.search;
+  function resetRoute() {
+    const current = location.pathname + location.search;
+    if (current === route) return;
+    route = current;
+    excluded.clear();
+    panelDirty = true;
+  }
+  function sendPolicy() {
+    if (gallery) return;
+    document.dispatchEvent(new CustomEvent('unslop:policy', {detail:{
+      active:enabled && !comparing, ads:hideAds, types:[...modes[mode]]
+    }}));
+  }
+  if (!gallery) {
+    document.addEventListener('unslop:ready',sendPolicy);
+    document.addEventListener('unslop:removed', event=>{
+      resetRoute();
+      if (!Array.isArray(event.detail)) return;
+      for (const entry of event.detail) {
+        if (!Array.isArray(entry)) continue;
+        const [id,url,ad,type] = entry;
+        if (typeof id !== 'string' || !/^[\w-]{1,256}$/.test(id)) continue;
+        excluded.set(id,{url,ad,type});
+        counted.add(id);
+        if (excluded.size > 100) excluded.delete(excluded.keys().next().value);
+      }
+      panelDirty = true;
+      schedule();
+    });
+  }
+  function updatePanel() {
+    if (gallery) return 0;
+    resetRoute();
+    const rows = [...excluded].filter(([,p])=> (hideAds && p.ad) || modes[mode].includes(p.type));
+    if (!enabled || !comparing || !rows.length) panel.remove();
+    else if (panelDirty || !panel.isConnected) {
+      panel.replaceChildren();
+      const heading = document.createElement('strong');
+      heading.textContent = 'Épingles filtrées récemment';
+      panel.append(heading);
+      for (const [id,{url,ad}] of rows.reverse()) {
+        const card = document.createElement(/^\d+$/.test(id) ? 'a' : 'span');
+        if (card.tagName === 'A') card.href = '/pin/'+id+'/';
+        if (typeof url === 'string' && /^https:\/\/i\.pinimg\.com\//.test(url)) {
+          const image = new Image();
+          image.loading = 'lazy';
+          image.referrerPolicy = 'no-referrer';
+          image.alt = '';
+          image.src = url;
+          card.append(image);
+        }
+        card.append(ad ? 'Sponsorisé' : 'Modifiée par IA');
+        panel.append(card);
+      }
+      document.body?.append(panel);
+      panelDirty = false;
+    }
+    return rows.length;
+  }
   const control = document.createElement('button');
   control.type = 'button';
   control.id = 'unslop-compare';
   control.addEventListener('click', event => {
     event.stopPropagation();
     comparing = !comparing;
+    sendPolicy();
     schedule();
   });
   // Cache only DOM signals. Network metadata and settings can change without
@@ -252,9 +319,10 @@
     }
     if (document.body && !control.isConnected) document.body.append(control);
     const label = comparing ? 'Réactiver le filtre' : dribbble ? 'Voir les créations filtrées' : behance ? 'Voir les projets filtrés' : 'Voir les épingles filtrées';
-    const text = label + ' · ' + matches.size;
+    const total = matches.size + updatePanel();
+    const text = label + ' · ' + total;
     if (control.textContent !== text) control.textContent = text;
-    control.hidden = !enabled || (!comparing && !matches.size);
+    control.hidden = !enabled || (!comparing && !total);
     control.setAttribute('aria-pressed', String(comparing));
     for (const tile of document.querySelectorAll('[data-unslop-preview]')) {
       if (!comparing || !matches.has(tile)) tile.removeAttribute('data-unslop-preview');
@@ -323,14 +391,17 @@
   });
   function configure(settings) {
     enabled = settings.enabled !== false;
+    globalThis.unslopNativeFilter?.(enabled);
     hideAds = settings.hideAds !== false;
-    compactGrid = settings.compactGrid !== false;
+    compactGrid = settings.legacyCompact === true;
     if (!enabled) comparing = false;
     mode = Object.hasOwn(modes,settings.mode) ? settings.mode : 'standard';
+    panelDirty = true;
+    sendPolicy();
     schedule();
   }
-  chrome.storage.local.get(['enabled','mode','hideAds','compactGrid']).then(configure);
-  chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode','hideAds','compactGrid']).then(configure));
+  chrome.storage.local.get(['enabled','mode','hideAds','legacyCompact']).then(configure);
+  chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode','hideAds','legacyCompact']).then(configure));
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message === 'stats') reply({count:counted.size,behance:!!behance,dribbble:!!dribbble});
   });

@@ -65,6 +65,8 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await hidden.nth(3).waitFor({state:'attached'});
   await page.locator('main a').first().evaluate(el=>el.href='/pin/99/');
   await hidden.nth(3).waitFor({state:'detached'});
+  assert.equal(await popup.locator('#compactGrid').isChecked(),false);
+  await popup.locator('#compactGrid').check();
   // Pinterest keeps explicit coordinates even when rows outside the viewport
   // are unmounted. A gap must not be mistaken for one giant hidden pin.
   await page.evaluate(html=>{
@@ -302,4 +304,98 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await popup.locator('#enabled').uncheck();
   await hidden.first().waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
+});
+
+test('Pinterest builds native columns from filtered pages and keeps the cursor', async t=>{
+  const dir=path.resolve('unslop');
+  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+    args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
+  t.after(()=>ctx.close());
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(4000);
+  await ctx.route('https://fr.pinterest.com/**',r=>{
+    const url=new URL(r.request().url());
+    if(!url.pathname.includes('/resource/'))return r.fulfill({contentType:'text/html',body:'<main></main>'});
+    const rows=Array.from({length:50},(_,i)=>({id:String(i+100),type:'pin',
+      is_promoted:url.search==='?all'||i%5!==0,digital_media_source_type:i===0?16:null}));
+    const data=url.pathname.includes('BaseSearch')?{results:rows,rankedGuides:['test']}:rows;
+    return r.fulfill({json:{resource_response:{data,bookmark:'next'}}});
+  });
+  await page.goto('https://fr.pinterest.com/search/pins/');
+  const load=()=>page.evaluate(async()=>{
+    const r=await fetch('/resource/BaseSearchResource/get/');
+    const {data,bookmark}=(await r.json()).resource_response;
+    return [data.results.map(p=>p.id),bookmark,data.rankedGuides];
+  });
+  const expected=['105','110','115','120','125','130','135','140','145'];
+  assert.deepEqual(await load(),[expected,'next',['test']]);
+  const results=await page.evaluate(async()=>{
+    const url='/resource/UserHomefeedResource/get/';
+    const xhr=new XMLHttpRequest();
+    const read=type=>new Promise(resolve=>{
+      xhr.open('GET',url);
+      xhr.responseType=type;
+      xhr.onload=()=>resolve((type==='json'?xhr.response:JSON.parse(xhr.responseText)).resource_response.data.map(p=>p.id));
+      xhr.send();
+    });
+    const data=JSON.parse(await (await fetch(url)).text()).resource_response.data;
+    const main=document.querySelector('main');
+    main.style.height='3000px';
+    main.innerHTML=data.map((p,i)=>`<div data-grid-item style="position:absolute;top:${i*200}px;height:180px"><a href="/pin/${p.id}/">Pin</a></div>`).join('');
+    scrollTo(0,500);
+    return [await read('json'),await read('text')];
+  });
+  assert.deepEqual(results,[expected,expected]);
+  await page.getByRole('button',{name:'Voir les épingles filtrées · 41'}).click();
+  await page.locator('#unslop-recent').waitFor();
+  assert.equal((await load())[0].length,50);
+  await page.locator('#unslop-compare').click();
+  await page.locator('#unslop-recent').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>scrollY),500);
+  assert.equal(await page.locator('[style*="--unslop-y"],[data-unslop-masked]').count(),0);
+  const lengths=await page.evaluate(async()=>Promise.all(['/resource/RelatedModulesResource/get/?all','/resource/PinResource/get/'].map(async url=>
+    (await (await fetch(url)).json()).resource_response.data.length)));
+  assert.deepEqual(lengths,[1,50]);
+});
+
+test('Pinterest native Less AI filter follows pin searches and respects pause', async t=>{
+  const dir=path.resolve('unslop');
+  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+    args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
+  t.after(()=>ctx.close());
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  const requests=[];
+  await ctx.route('https://fr.pinterest.com/**',r=>{
+    requests.push(r.request().url());
+    return r.fulfill({contentType:'text/html',body:'<main>Search</main>'});
+  });
+  const base='https://fr.pinterest.com/search/pins/';
+  await page.goto(base+'?q=march%C3%A9%20de%20no%C3%ABl&color=red&filter_genai=false#pins');
+  await page.waitForURL(u=>u.searchParams.get('filter_genai')==='true');
+  const url=new URL(page.url());
+  assert.equal(url.searchParams.get('q'),'marché de noël');
+  assert.equal(url.searchParams.get('color'),'red');
+  assert.equal(url.hash,'#pins');
+  assert.deepEqual(url.searchParams.getAll('filter_genai'),['true']);
+  const before=requests.length;
+  await page.evaluate(()=>history.replaceState(null,'','?q=march%C3%A9+de+no%C3%ABl'));
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+  assert.equal(requests.length,before);
+  await page.evaluate(()=>history.pushState(null,'','?q=photo&source=typed'));
+  await page.waitForURL(u=>u.searchParams.get('q')==='photo'&&u.searchParams.get('filter_genai')==='true');
+  assert.equal(new URL(page.url()).searchParams.get('source'),'typed');
+  const popup=await ctx.newPage();
+  await popup.goto('chrome://extensions/');
+  const id=await popup.locator('extensions-item').filter({hasText:'Unslop'}).getAttribute('id');
+  await popup.goto('chrome-extension://'+id+'/popup.html');
+  await popup.locator('#enabled').uncheck();
+  await page.goto(base+'?q=architecture');
+  await page.waitForFunction(()=>document.querySelector('#unslop-compare'));
+  assert.equal(page.url(),base+'?q=architecture');
+  await popup.locator('#enabled').check();
+  await page.waitForURL(u=>u.searchParams.get('filter_genai')==='true');
+  await page.goto('https://fr.pinterest.com/search/boards/?q=design');
+  await page.waitForFunction(()=>document.querySelector('#unslop-compare'));
+  assert.equal(page.url(),'https://fr.pinterest.com/search/boards/?q=design');
 });

@@ -41,3 +41,13 @@
 [class*="CSSGrid-grid-"]:has(> [data-unslop-hidden]) > [class*="Layout-gridItem-"][role="article"] {
   grid-area: auto / auto / auto / span 8 !important;
 }
+#unslop-recent {
+  position:fixed; bottom:76px; left:20px; z-index:2147483645;
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+  max-height:60vh; width:min(340px,85vw); overflow:auto; overscroll-behavior:contain;
+  background:white; padding:16px; border-radius:18px;
+  box-shadow:0 6px 32px #0003; color:#153e34; font:14px system-ui;
+}
+#unslop-recent strong {grid-column:1/-1}
+#unslop-recent :is(a,span) {color:inherit;font-size:12px}
+#unslop-recent img {width:100%;display:block;border-radius:10px;margin-bottom:4px}

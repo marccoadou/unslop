@@ -26,7 +26,11 @@ Ces indices peuvent produire des faux positifs ou manquer des projets. Les résu
 
 ### Pinterest
 
-La commande **Resserrer la grille Pinterest** rapproche les cartes après filtrage. Si des images se chevauchent, la désactiver conserve les positions natives des cartes absolues et laisse des espaces aux emplacements masqués. Les filtres et la comparaison restent disponibles.
+Quand Unslop est actif, chaque nouvelle recherche d’épingles sur `/search/pins/?q=…` utilise le filtre natif **Moins d’IA** (`filter_genai=true`). Si le paramètre manque, l’extension recharge les résultats avec le filtre en conservant les autres paramètres. Tu peux décocher le filtre pour la recherche en cours. La pause suspend l’activation automatique sans retirer le filtre déjà sélectionné dans Pinterest.
+
+Par défaut, Unslop filtre les listes d’épingles renvoyées pour l’accueil, la recherche et les suggestions avant que Pinterest ne calcule la grille. L’ordre des éléments conservés et les curseurs de pagination sont préservés. Si tout un lot est filtré, une carte masquée reste dans le lot pour éviter de signaler la fin du fil. Les contenus déjà intégrés à la page ou détectés uniquement par leur libellé peuvent encore laisser des espaces. L’ancien compactage manuel reste disponible sur demande et peut perturber le défilement.
+
+**Voir les épingles filtrées** affiche dans un panneau les dernières épingles retirées de la liste (100 au maximum par page, avec miniature si disponible). Les cartes déjà présentes dans la grille sont révélées avec un contour orange. La comparaison suspend le filtrage des nouveaux lots dans cet onglet. Après un changement de réglage, recharger Pinterest pour reconstruire les lots déjà traités.
 
 L’option **Masquer les publicités** est activée par défaut. Elle masque les cartes identifiées par le champ `is_promoted` ou une mention publicitaire reconnue en français ou en anglais. La comparaison les révèle avec les épingles IA. Désactiver cette option laisse le filtre IA actif, y compris pour les publicités qui répondent aussi aux critères IA. La pause générale suspend les deux filtres. Les annonces restent téléchargées par Pinterest.
 
@@ -40,7 +44,7 @@ Les codes proviennent du client web observé de Pinterest. Le code 15 est un ajo
 
 ### Confidentialité et compatibilité
 
-Le script de page observe les réponses JSON de fetch et XMLHttpRequest sur Pinterest et les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Aucune requête externe supplémentaire. Seuls le mode et l’état du filtre sont conservés dans le stockage local de Chrome.
+Le script de page filtre localement les réponses JSON des listes Pinterest prises en charge (fetch et XMLHttpRequest) et observe les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Le panneau de comparaison peut charger des miniatures depuis i.pinimg.com à son ouverture. Seuls les réglages sont conservés dans le stockage local de Chrome.
 
 Les domaines pris en charge sont dribbble.com, behance.net, pinterest.com, .fr, .ca, .co.uk, .de, .es et .it, y compris leurs sous-domaines. Les changements de structure du site, certaines annonces et les grilles virtualisées peuvent laisser passer des cartes ou créer des espaces pendant le défilement.
 
