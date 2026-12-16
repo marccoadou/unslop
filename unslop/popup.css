@@ -1,0 +1,22 @@
+*{box-sizing:border-box}
+body{margin:0;width:332px;background:#fafbf7;color:#153e34;font:14px/1.4 system-ui,sans-serif}
+header,header label,section,fieldset label{display:flex;align-items:center;gap:10px}
+header{padding:18px 20px;font-size:21px;font-weight:750;letter-spacing:-.7px}
+header label{margin-left:auto;font-size:13px;font-weight:550;letter-spacing:0}
+main{padding:0 18px 16px}
+section{padding:17px 18px;border-radius:16px;background:#153e34;color:white;gap:16px;font-weight:500}
+strong{font-size:38px;letter-spacing:-1.5px;color:#c7fc94;line-height:1.2}
+fieldset{border:0;margin:20px 0 14px;padding:0}
+legend,fieldset label{font-weight:650}
+legend{font-size:16px;margin-bottom:6px}
+label,input{cursor:pointer}
+input{margin:0;accent-color:#175340;flex-shrink:0}
+input[type=checkbox]{appearance:none;border-radius:16px;background:#879590;padding:3px;width:38px}
+input[type=checkbox]:checked{background:#175340}
+input[type=checkbox]:before{display:block;content:'';border-radius:100%;width:16px;height:16px;background:white}
+input:checked:before{margin-left:auto}
+fieldset label{padding:11px 9px;border-radius:12px;align-items:baseline}
+fieldset label:has(:checked){background:#e5f3df}
+fieldset label:hover{box-shadow:inset 0 0 0 1px #b3c9b6}
+small,footer{display:block;font-size:12px;color:#54685f;font-weight:400}
+footer{border-top:1px solid #dce5dc;padding:12px 2px 0}

@@ -1,0 +1,28 @@
+/* Keep Pinterest's measured grid wrapper mounted for its layout observer. */
+[data-unslop-hidden] { display: none !important; }
+:is([data-grid-item],[data-test-id="grid-item"])[style*="--unslop-y:"] {
+  translate: 0 var(--unslop-y) !important;
+}
+#unslop-compare {
+  all: initial;
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 2147483646;
+  cursor: pointer;
+  padding: 12px 18px;
+  border-radius: 24px;
+  background: #153e34;
+  color: white;
+  font: 600 14px/20px system-ui, sans-serif;
+  box-shadow: 0 2px 12px #0003;
+}
+#unslop-compare[hidden] { display: none !important; }
+#unslop-compare[aria-pressed="true"] { background: #993d09; }
+#unslop-compare:hover { filter: brightness(1.2); }
+#unslop-compare:focus-visible { outline: 3px solid #2285ff; outline-offset: 3px; }
+[data-unslop-preview] {
+  outline: 4px solid #ff732b !important;
+  outline-offset: -2px;
+  border-radius: 16px;
+}

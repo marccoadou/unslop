@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "Unslop pour Pinterest",
+  "version": "1.0.0",
+  "description": "Masque les épingles signalées par Pinterest comme générées ou modifiées par IA.",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_popup": "unslop/popup.html",
+    "default_title": "Unslop"
+  },
+  "icons": {
+    "16": "unslop/16.png",
+    "48": "unslop/48.png",
+    "128": "unslop/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.pinterest.com/*",
+        "https://*.pinterest.fr/*",
+        "https://*.pinterest.ca/*",
+        "https://*.pinterest.co.uk/*",
+        "https://*.pinterest.de/*",
+        "https://*.pinterest.es/*",
+        "https://*.pinterest.it/*"
+      ],
+      "js": [
+        "unslop/filter.js"
+      ],
+      "css": [
+        "unslop/filter.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.pinterest.com/*",
+        "https://*.pinterest.fr/*",
+        "https://*.pinterest.ca/*",
+        "https://*.pinterest.co.uk/*",
+        "https://*.pinterest.de/*",
+        "https://*.pinterest.es/*",
+        "https://*.pinterest.it/*"
+      ],
+      "js": [
+        "unslop/observe.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    }
+  ]
+}
