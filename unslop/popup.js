@@ -1,3 +1,4 @@
+const autoLessAI = document.querySelector('#autoLessAI');
 const compactGrid = document.querySelector('#compactGrid');
 const hideAds = document.querySelector('#hideAds');
 const enabled = document.querySelector('#enabled');
@@ -5,8 +6,9 @@ const state = document.querySelector('#state');
 function update() {
   state.textContent = enabled.checked ? 'Activé' : 'En pause';
 }
-chrome.storage.local.get(['enabled','mode','hideAds','legacyCompact']).then(settings => {
+chrome.storage.local.get(['enabled','mode','hideAds','autoLessAI','legacyCompact']).then(settings => {
   compactGrid.checked = settings.legacyCompact === true;
+  autoLessAI.checked = settings.autoLessAI !== false;
   hideAds.checked = settings.hideAds !== false;
   enabled.checked = settings.enabled !== false;
   for (const radio of document.querySelectorAll('input[name=mode]')) {
@@ -16,7 +18,7 @@ chrome.storage.local.get(['enabled','mode','hideAds','legacyCompact']).then(sett
 });
 document.addEventListener('change', () => {
   update();
-  chrome.storage.local.set({enabled:enabled.checked,hideAds:hideAds.checked,legacyCompact:compactGrid.checked,mode:document.querySelector('input[name=mode]:checked').value});
+  chrome.storage.local.set({enabled:enabled.checked,hideAds:hideAds.checked,autoLessAI:autoLessAI.checked,legacyCompact:compactGrid.checked,mode:document.querySelector('input[name=mode]:checked').value});
 });
 async function stats() {
   const [tab] = await chrome.tabs.query({active:true,currentWindow:true});

@@ -26,7 +26,7 @@ Ces indices peuvent produire des faux positifs ou manquer des projets. Les résu
 
 ### Pinterest
 
-Quand Unslop est actif, chaque nouvelle recherche d’épingles sur `/search/pins/?q=…` utilise le filtre natif **Moins d’IA** (`filter_genai=true`). Si le paramètre manque, l’extension recharge les résultats avec le filtre en conservant les autres paramètres. Tu peux décocher le filtre pour la recherche en cours. La pause suspend l’activation automatique sans retirer le filtre déjà sélectionné dans Pinterest.
+L’option **« Moins d’IA » sur Pinterest** est activée par défaut. Tu peux la désactiver dans le menu d’Unslop sans modifier le filtrage local ni les filtres déjà sélectionnés sur Pinterest. Quand Unslop et cette option sont actifs, chaque nouvelle recherche d’épingles sur `/search/pins/?q=…` utilise le filtre natif **Moins d’IA** (`filter_genai=true`). Si le paramètre manque, l’extension recharge les résultats avec le filtre en conservant les autres paramètres. Tu peux décocher le filtre pour la recherche en cours. La pause suspend l’activation automatique sans retirer le filtre déjà sélectionné dans Pinterest.
 
 Par défaut, Unslop filtre les listes d’épingles renvoyées pour l’accueil, la recherche et les suggestions avant que Pinterest ne calcule la grille. L’ordre des éléments conservés et les curseurs de pagination sont préservés. Si tout un lot est filtré, une carte masquée reste dans le lot pour éviter de signaler la fin du fil. Les contenus déjà intégrés à la page ou détectés uniquement par leur libellé peuvent encore laisser des espaces. L’ancien compactage manuel reste disponible sur demande et peut perturber le défilement.
 

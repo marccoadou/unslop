@@ -433,7 +433,7 @@
   });
   function configure(settings) {
     enabled = settings.enabled !== false;
-    globalThis.unslopNativeFilter?.(enabled);
+    globalThis.unslopNativeFilter?.(enabled && settings.autoLessAI !== false);
     hideAds = settings.hideAds !== false;
     if (compactGrid !== (settings.legacyCompact === true)) {
       compactGrid = settings.legacyCompact === true;
@@ -446,8 +446,8 @@
     sendPolicy();
     schedule();
   }
-  chrome.storage.local.get(['enabled','mode','hideAds','legacyCompact']).then(configure);
-  chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode','hideAds','legacyCompact']).then(configure));
+  chrome.storage.local.get(['enabled','mode','hideAds','autoLessAI','legacyCompact']).then(configure);
+  chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode','hideAds','autoLessAI','legacyCompact']).then(configure));
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message === 'stats') reply({count:counted.size,behance:!!behance,dribbble:!!dribbble});
   });

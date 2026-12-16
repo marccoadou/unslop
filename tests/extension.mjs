@@ -404,4 +404,21 @@ test('Pinterest native Less AI filter follows pin searches and respects pause', 
   await page.waitForURL(u=>u.searchParams.get('filter_genai')==='true');
   assert.equal(requests.length,countBefore+1);
   assert.equal(new URL(requests.at(-1)).searchParams.get('color'),'red');
+  assert.ok(await popup.evaluate(()=>document.body.offsetHeight <= 600));
+  const autoLessAI = popup.locator('#autoLessAI');
+  assert.equal(await autoLessAI.isChecked(),true);
+  await autoLessAI.uncheck();
+  await popup.waitForFunction(async()=> (await chrome.storage.local.get('autoLessAI')).autoLessAI === false);
+  await popup.reload();
+  await popup.waitForFunction(()=>!document.querySelector('#autoLessAI').checked);
+  assert.equal(await popup.locator('#enabled').isChecked(),true);
+  assert.equal(new URL(page.url()).searchParams.get('filter_genai'),'true');
+  await page.goto(base+'?q=illustration');
+  await page.waitForFunction(()=>document.querySelector('#unslop-compare'));
+  assert.equal(page.url(),base+'?q=illustration');
+  await page.evaluate(()=>document.querySelector('main').innerHTML='<div data-grid-item><span>Sponsorisé</span></div>');
+  await page.locator('[data-unslop-hidden]').waitFor({state:'attached'});
+  await autoLessAI.check();
+  await page.waitForURL(u=>u.searchParams.get('q')==='illustration' && u.searchParams.get('filter_genai')==='true');
+
 });
