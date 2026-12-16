@@ -27,9 +27,11 @@
 
   // Only process Pinterest's read-only lists. Keep pagination, non-pin modules
   // and detail responses intact. No additional feed requests.
+  let ahead, lastStart = -Infinity;
   let policy = {active:true, ads:true, types:[11,12,16,17,18]};
   document.addEventListener('unslop:policy', ({detail}) => {
     if (Array.isArray(detail?.types)) policy = detail;
+    if (!policy.active || !policy.preload) cancelAhead();
   });
   document.dispatchEvent(new Event('unslop:ready'));
   function feed(url) {
@@ -97,26 +99,87 @@
     document.dispatchEvent(new CustomEvent('unslop:removed',{detail}));
     return true;
   }
-  function readFeed(value) {
+  // Only speculate on replayable, same-origin GET lists. Pinterest still
+  // supplies the cursor and decides whether to consume the next page.
+
+  function cancelAhead() {
+    ahead?.controller.abort();
+    ahead = null;
+  }
+  window.navigation?.addEventListener('currententrychange',cancelAhead);
+  window.addEventListener('pagehide',cancelAhead);
+  function key(url) {
+    const clean = new URL(url);
+    clean.searchParams.delete('_');
+    return clean.href;
+  }
+  function prepare(root,url,route) {
+    const response = root?.resource_response;
+    const rows = Array.isArray(response?.data) ? response.data : response?.data?.results;
+    const cursor = response?.bookmark;
+    if (!Array.isArray(rows) || rows.length < 4 || !cursor || typeof cursor !== 'string' ||
+        cursor.startsWith('-end-') || cursor.length > 4096) return;
+    const next = new URL(url);
+    const data = JSON.parse(next.searchParams.get('data'));
+    if (!data?.options || typeof data.options !== 'object' || Array.isArray(data.options) ||
+        data.options.bookmarks?.includes(cursor)) return;
+    data.options.bookmarks = [cursor];
+    next.searchParams.set('data',JSON.stringify(data));
+    const count = rows.length;
+    return kept=>{
+      if (kept*2 > count || route !== location.href || document.hidden ||
+          navigator.connection?.saveData || ahead || performance.now()-lastStart < 1500) return;
+      lastStart = performance.now();
+      const controller = new AbortController();
+      const slot = {key:key(next),controller,route,expires:Date.now()+15000};
+      ahead = slot;
+      slot.result = originalFetch(next.href,{signal:controller.signal,priority:'low',redirect:'error'})
+        .then(r=>r.ok && r.headers.get('content-type')?.includes('json') ? r : null)
+        .catch(()=>null);
+      setTimeout(()=>{
+        if (ahead === slot) cancelAhead();
+      },15000);
+    };
+  }
+  function readFeed(value,url,route) {
     try {
       const json = typeof value === 'string' ? JSON.parse(value) : value;
-      if (filterFeed(json) && typeof value === 'string') return JSON.stringify(json);
+      let start;
+      if (url && policy.active && policy.preload) {
+        try { start = prepare(json,url,route); } catch { /* Unknown pagination format. */ }
+      }
+      if (filterFeed(json)) {
+        const data = json.resource_response.data;
+        start?.((Array.isArray(data) ? data : data.results).length);
+        if (typeof value === 'string') return JSON.stringify(json);
+      }
     } catch { /* Leave unrecognised response bodies untouched. */ }
     return value;
   }
-  function wrapResponse(response) {
+  function wrapResponse(response,url,route) {
     for (const key of ['text','json','clone']) {
       const original = response[key].bind(response);
-      response[key] = key === 'clone' ? () => wrapResponse(original()) :
-        () => original().then(readFeed);
+      response[key] = key === 'clone' ? () => wrapResponse(original(),url,route) :
+        () => original().then(value=>readFeed(value,url,route));
     }
     return response;
   }
   const originalFetch = window.fetch;
   window.fetch = function (...args) {
-    const promise = originalFetch.apply(this, args);
+    const [input,init] = args;
+    const route = location.href;
+    let url;
+    if (typeof input === 'string' && !init && input.includes('/resource/') && feed(input)) {
+      url = new URL(input,route).href;
+    }
+    let promise;
+    if (ahead && url && ahead.key === key(url) && ahead.route === route && Date.now()<ahead.expires) {
+      const slot = ahead;
+      ahead = null;
+      promise = slot.result.then(r=>r || originalFetch.apply(this,args));
+    } else promise = originalFetch.apply(this,args);
     return promise.then(response => {
-      if (response.ok && feed(response.url)) return wrapResponse(response);
+      if (response.ok && feed(response.url)) return wrapResponse(response,url,route);
       if (response.ok && relevant(response.url)) response.clone().json().then(collect).catch(() => {});
       return response;
     });

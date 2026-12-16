@@ -570,3 +570,81 @@ test('1.6 site overrides, trusted creators, keyword filtering and search statist
   await page.locator('[data-unslop-hidden]').waitFor({state:'detached'});
   assert.equal((await feed()).length,7);
 });
+
+test('1.7 preloads a single filtered page and reuses it on demand',async t=>{
+  const dir=path.resolve('unslop');
+  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+    args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
+  t.after(()=>ctx.close());
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(4000);
+  const hits=[];
+  await ctx.route('https://fr.pinterest.com/**',r=>{
+    const url=new URL(r.request().url());
+    if (!url.searchParams.has('data')) return r.fulfill({contentType:'text/html',body:'<main></main>'});
+    const {options}=JSON.parse(url.searchParams.get('data'));
+    hits.push(options.bookmarks[0]);
+    const n=options.bookmarks.length ? 10 : 0;
+    return r.fulfill({json:{resource_response:{bookmark:n?'-end-':'next',data:[1,2,3,4].map(i=>({type:'pin',id:String(i+n),is_promoted:i<=3}))}}});
+  });
+  await page.goto('https://fr.pinterest.com/');
+  await page.waitForSelector('#unslop-compare',{state:'attached'});
+  const load=bookmarks=>page.evaluate(async bookmarks=>{
+    const data=JSON.stringify({options:{bookmarks}});
+    const url='/resource/BaseSearchResource/get/?'+new URLSearchParams({data});
+    return (await (await fetch(url)).json()).resource_response.data.map(p=>p.id);
+  },bookmarks);
+  const ready=page.waitForResponse(r=>r.url().includes('next'));
+  assert.deepEqual(await load([]),['4']);
+  await ready;
+  assert.deepEqual(await load(['next']),['14']);
+  assert.deepEqual(hits,[undefined,'next']);
+});
+
+test('1.7 visual comparison, hover block and portable preferences',async t=>{
+  const dir=path.resolve('unslop');
+  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+    args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
+  t.after(()=>ctx.close());
+  const worker=ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  await worker.evaluate(()=>chrome.storage.local.set({floating:true,visual:true}));
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  await page.route('https://fr.pinterest.com/**',r=>r.fulfill({contentType:'text/html',body:'<main></main>'}));
+  await page.goto('https://fr.pinterest.com/');
+  await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=200;
+    const c=canvas.getContext('2d');
+    for(let i=0;i<100;i++){
+      c.fillStyle='rgb('+i*67%255+',80,120)';
+      c.fillRect(i%10*20,Math.floor(i/10)*20,20,20);
+    }
+    const crop=document.createElement('canvas');
+    crop.width=crop.height=140;
+    crop.getContext('2d').drawImage(canvas,7,7,186,186,0,0,140,140);
+    document.querySelector('main').innerHTML=[canvas,crop].map((image,i)=>
+      '<div data-grid-item><a href="/pin/'+(i+1)+'/"><img src="'+image.toDataURL()+'"></a><a href="/artist/">Artist</a></div>').join('');
+  });
+  await page.locator('[data-unslop-hidden]').waitFor({state:'attached'});
+  await page.locator('#unslop-compare').click();
+  await page.locator('[data-unslop-preview="Doublon visuel"]').waitFor();
+  await page.locator('#unslop-compare').click();
+  await page.locator('img').first().hover();
+  await page.getByText('Bloquer @artist').click();
+  await page.locator('[data-unslop-hidden]').nth(1).waitFor({state:'attached'});
+  const popup=await ctx.newPage();
+  popup.setDefaultTimeout(5000);
+  await popup.goto(new URL('popup.html',worker.url()).href);
+  await popup.locator('summary').click();
+  const download=popup.waitForEvent('download');
+  await popup.locator('#export').click();
+  const file=await (await download).path();
+  await popup.getByText('Débloquer').click();
+  await page.locator('[data-unslop-hidden]').nth(1).waitFor({state:'detached'});
+  await popup.locator('#backup').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"unslop":1,"settings":{"mode":"invalid"}}')});
+  await popup.getByText(/Import impossible/).waitFor();
+  popup.once('dialog',dialog=>dialog.accept());
+  await popup.locator('#backup').setInputFiles(file);
+  await page.locator('[data-unslop-hidden]').nth(1).waitFor({state:'attached'});
+});

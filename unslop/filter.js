@@ -14,6 +14,9 @@
   let blocked = new Set(), dedupe = true, floating = false;
   const platform = dribbble ? 'dribbble' : behance ? 'behance' : 'pinterest';
   let trusted = new Set(), keywords = [];
+  let quickBlock = true, preload = true, visual = false;
+  const fingerprints = globalThis.unslopVisual(schedule);
+  const labels = {ad:'Sponsorisé',ai:'IA détectée',duplicate:'Doublon',visual:'Doublon visuel',blocked:'Créateur bloqué',keyword:'Mot-clé'};
   const observed = new Set(), reasons = new Map();
   let revision = 0;
   function record(id, reason) {
@@ -218,6 +221,7 @@
     if (current === route) return;
     route = current;
     revision++;
+    fingerprints.reset();
     observed.clear();
     reasons.clear();
     excluded.clear();
@@ -231,7 +235,7 @@
   function sendPolicy() {
     if (gallery) return;
     document.dispatchEvent(new CustomEvent('unslop:policy', {detail:{
-      active:enabled && !comparing, ads:hideAds, keywords:keywords.length > 0, types:[...modes[mode]]
+      active:enabled && !comparing, ads:hideAds, preload, keywords:keywords.length > 0, types:[...modes[mode]]
     }}));
   }
   if (!gallery) {
@@ -460,6 +464,60 @@
       if (chrome.runtime?.id) chrome.runtime.sendMessage({badge:lastBadge}).catch(()=>{});
     },150);
   }
+  // The hover control lives outside the host grid so it never changes
+  // tile measurements or navigates to the underlying publication.
+  const block = document.createElement('button');
+  block.id = 'unslop-block';
+  block.type = 'button';
+  let hovered, account;
+  function dismiss() {
+    hovered = null;
+    block.remove();
+  }
+  function author(tile) {
+    const pin = !gallery && inspect(tile);
+    if (pin?.collection) return;
+    const known = owners.get(pin?.ids[0]) || tile.dataset.username;
+    if (known) return known;
+    const names = new Set();
+    for (const link of tile.querySelectorAll('a[href]')) {
+      if (link.hostname?.replace(/^www\./,'') !== location.hostname.replace(/^www\./,'')) continue;
+      const name = link.pathname?.match(/^\/([\w.-]+)\/?$/)?.[1];
+      if (name && !/^(search|pin|explore|ideas|shots|gallery|tags|settings|today|business)$/i.test(name)) names.add(name);
+    }
+    if (names.size === 1) return [...names][0];
+  }
+  document.addEventListener('pointerover',event=>{
+    if (!enabled || !quickBlock || event.pointerType === 'touch' || event.target === block) return;
+    const tile = gallery ? event.target.closest('[class*="Layout-gridItem-"],[class*="ProjectCover-root-"],.shot-thumbnail,li[data-shot-id],li[id^="screenshot-"],article,[role="article"]') :
+      event.target.closest(gridSelector) || event.target.closest(pinSelector);
+    if (tile === hovered) return;
+    dismiss();
+    if (!tile || (!gallery && !candidates.has(tile))) return;
+    if (gallery && !tile.querySelector(behance ? 'a[href*="/gallery/"]' : 'a[href*="/shots/"]')) return;
+    const name = author(tile);
+    if (!name || !/^[\w.-]{1,100}$/.test(name) || creator(name) === 'blocked') return;
+    account = name.toLowerCase();
+    hovered = tile;
+    block.textContent = 'Bloquer @'+name;
+    const rect = tile.getBoundingClientRect();
+    block.style.left = Math.max(4,rect.left+8)+'px';
+    block.style.top = Math.max(4,rect.top+8)+'px';
+    document.body.append(block);
+  },true);
+  window.addEventListener('scroll',dismiss,true);
+  window.addEventListener('resize',dismiss);
+  block.onclick = async event=>{
+    event.stopPropagation();
+    if (!event.isTrusted || !hovered?.isConnected || author(hovered)?.toLowerCase() !== account) return dismiss();
+    const key = platform+':'+account;
+    dismiss();
+    const {blocked=[],trusted=[]} = await chrome.storage.local.get(['blocked','trusted']);
+    await chrome.storage.local.set({blocked:[...new Set([...blocked,key])],trusted:trusted.filter(x=>x!==key)});
+  };
+  document.addEventListener('load',event=>{
+    if (visual && enabled && dedupe && event.target instanceof HTMLImageElement) schedule();
+  },true);
   let placements = new WeakMap();
   let lastPreview = new Set(), lastHidden = new Set();
   function render() {
@@ -477,6 +535,13 @@
       seen.add(key);
       return false;
     }
+    if (visual) fingerprints.prune();
+    const diagnostics = new Map();
+    function finish(item,reason) {
+      if (!reason && visual && dedupe && duplicate(fingerprints.group(item))) reason = 'visual';
+      if (reason && comparing) diagnostics.set(item,labels[reason]);
+      return reason;
+    }
     const matches = new Set();
     if (enabled && gallery) {
       const filtered = gallery.cards(mode,types,(item,id,ai)=>{
@@ -485,7 +550,8 @@
         if (rule === 'blocked') reason = rule;
         else if (rule !== 'trusted') reason = ai ? 'ai' : keywordCard(item) ? 'keyword' : '';
         if (!reason && duplicate(id)) reason = 'duplicate';
-        record(id,reason);
+        reason = finish(item,reason);
+        record(id,reason === 'visual' ? 'duplicate' : reason);
         return !!reason;
       });
       for (const item of filtered.keys()) {
@@ -507,8 +573,10 @@
         let reason = pinReason(pin);
         if (!reason && dedupe && !pin.collection && pin.ids.length === 1 &&
             (anchorCopies.get(id) === 1 || duplicate(id) || duplicate(pin.image && 'image:'+pin.image))) reason = 'duplicate';
+        if (!pin.collection) reason = finish(item,reason);
+        else if (reason && comparing) diagnostics.set(item,labels[reason]);
         if (pin.recorded !== revision || reason !== pin.lastReason) {
-          if (!pin.collection || reason) record(id || anonymousId(item),reason);
+          if (!pin.collection || reason) record(id || anonymousId(item),reason === 'visual' ? 'duplicate' : reason);
           pin.recorded = revision;
           pin.lastReason = reason;
         }
@@ -532,10 +600,15 @@
     if (control.hidden !== hideControl) control.hidden = hideControl;
     if (control.getAttribute('aria-pressed') !== String(comparing)) control.setAttribute('aria-pressed', String(comparing));
     for (const tile of lastPreview) {
-      if (!comparing || !matches.has(tile)) tile.removeAttribute('data-unslop-preview');
+      if (!comparing || !matches.has(tile)) {
+        tile.removeAttribute('data-unslop-preview');
+        tile.removeAttribute('data-unslop-relative');
+      }
     }
     if (comparing) for (const tile of matches) {
-      if (!tile.hasAttribute('data-unslop-preview')) tile.setAttribute('data-unslop-preview','');
+      if (!lastPreview.has(tile) && getComputedStyle(tile).position === 'static') tile.setAttribute('data-unslop-relative','');
+      const label = diagnostics.get(tile) || 'Filtré';
+      if (tile.getAttribute('data-unslop-preview') !== label) tile.setAttribute('data-unslop-preview',label);
     }
     lastPreview = comparing ? matches : new Set();
     for (const tile of early) if (!collapsed.has(tile)) tile.removeAttribute(masked);
@@ -627,10 +700,15 @@
     enabled = settings.enabled !== false && profile.mode !== 'off';
     trusted = new Set(settings.trusted || []);
     keywords = (profile.words || '').split(',').map(normalize).filter(Boolean);
+    quickBlock = settings.quickBlock !== false;
+    preload = settings.preload !== false;
+    dismiss();
     floating = settings.floating === true;
     blocked = new Set(settings.blocked || []);
     for (const tile of candidates) signals.delete(tile);
     dedupe = profile.duplicates === 'hide' || (profile.duplicates !== 'show' && settings.dedupe !== false);
+    visual = settings.visual === true && enabled && dedupe;
+    if (!visual) fingerprints.reset();
     if (!dedupe) { images.clear(); pages.clear(); anchors.clear(); }
     globalThis.unslopNativeFilter?.(enabled && settings.autoLessAI !== false);
     hideAds = settings.hideAds !== false;

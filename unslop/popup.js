@@ -25,6 +25,7 @@ chrome.storage.local.get(['enabled','mode','hideAds','dedupe','floating','autoLe
   update();
 });
 document.addEventListener('change', event => {
+  if (['quickBlock','preload','visual'].includes(event.target.id)) return;
   if (!event.target.matches('input[type=checkbox],input[type=radio]')) return;
   update();
   chrome.storage.local.set({dedupe:dedupe.checked,floating:floating.checked,enabled:enabled.checked,hideAds:hideAds.checked,autoLessAI:autoLessAI.checked,legacyCompact:compactGrid.checked,mode:document.querySelector('input[name=mode]:checked').value});

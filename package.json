@@ -1,1 +1,1 @@
-{"name":"unslop","private":true,"version":"1.6.0","scripts":{"perf":"node tests/perf.cjs","test":"node --test tests/*.mjs","package":"node root-manifest.mjs && cd unslop && zip -q -FS ../Unslop.zip *"},"devDependencies":{"playwright":"1.66.0"}}
+{"name":"unslop","private":true,"version":"1.7.0","scripts":{"perf":"node tests/perf.cjs","test":"node --test tests/*.mjs","package":"node root-manifest.mjs && cd unslop && zip -q -FS ../Unslop.zip *"},"devDependencies":{"playwright":"1.66.0"}}

@@ -18,6 +18,14 @@ Le mode Standard est actif par défaut. Dans **Réglages par site, créateurs et
 
 Ajoute les mots ou expressions à masquer en les séparant par des virgules. Unslop recherche des fragments de texte sans tenir compte des majuscules dans les titres, descriptions, tags et textes alternatifs disponibles sur la carte ou dans les listes Pinterest. Un fragment court peut aussi correspondre à un mot plus long.
 
+### Confort de navigation
+
+- **Blocage au survol** affiche « Bloquer @identifiant » sur les cartes dont Unslop reconnaît le profil. Le blocage reste local et peut être annulé depuis le menu du site concerné. Sur les cartes sans profil identifiable, utilise la saisie manuelle.
+- **Comparer** révèle le motif du masquage sur chaque carte. Les résultats retirés du flux Pinterest sont présentés dans le panneau de comparaison.
+- **Doublons visuels** est expérimental et désactivé par défaut. Avec le masquage des doublons actif, Unslop compare de petites versions des images proches de l’écran, y compris avec un léger recadrage centré. Des images très semblables peuvent être confondues. Les miniatures illisibles sont ignorées.
+- **Préchargement Pinterest** prépare au maximum une page supplémentaire si au moins la moitié d’un lot de quatre résultats ou plus est retirée. Cette option active par défaut ne concerne que les appels fetch GET simples avec une pagination reconnue. Elle respecte le mode économie de données du navigateur. Pinterest reste responsable du défilement et de la mise en page. Les réponses anticipées sont conservées au maximum 15 secondes et utilisées seulement si la demande suivante correspond.
+- **Exporter** enregistre un fichier JSON avec les réglages, mots-clés et listes de comptes. **Importer** valide la sauvegarde, puis demande confirmation avant de remplacer les préférences. Garde ce fichier privé.
+
 ### Statistiques
 
 Clique sur **Stats** pour consulter les chiffres de la page ou de la recherche en cours. Chaque identifiant observé pendant le filtrage actif est compté une seule fois. Si plusieurs versions de la publication existent, il suffit qu’une copie soit masquée pour retenir le premier motif de filtrage. Les statistiques décrivent les éléments reçus ou détectés par Unslop. Elles ne mesurent pas la proportion réelle de contenus générés par IA sur le site. Les changements de page ou de paramètres d’URL remettent ce bilan à zéro.
@@ -56,7 +64,7 @@ Les codes proviennent du client web observé de Pinterest. Le code 15 est un ajo
 
 ### Confidentialité et compatibilité
 
-Le script de page filtre localement les réponses JSON des listes Pinterest prises en charge (fetch et XMLHttpRequest) et observe les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Le panneau de comparaison peut charger des miniatures depuis i.pinimg.com à son ouverture. Chrome conserve localement les réglages, les mots-clés et les listes de créateurs. Les statistiques restent en mémoire dans chaque onglet.
+Le script de page filtre localement les réponses JSON des listes Pinterest prises en charge (fetch et XMLHttpRequest) et observe les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Le panneau de comparaison peut charger des miniatures depuis i.pinimg.com à son ouverture. Le préchargement peut demander une page de résultats Pinterest supplémentaire. Si la comparaison visuelle est activée, elle peut relire une miniature auprès du serveur d’images de la plateforme sans cookies ni référent. L’analyse se fait dans l’onglet sans service de reconnaissance externe. Chrome conserve localement les réglages, les mots-clés et les listes de créateurs. Les statistiques restent en mémoire dans chaque onglet.
 
 Les domaines pris en charge sont dribbble.com, behance.net, pinterest.com, .fr, .ca, .co.uk, .de, .es et .it, y compris leurs sous-domaines. Les changements de structure du site, certaines annonces et les grilles virtualisées peuvent laisser passer des cartes ou créer des espaces pendant le défilement.
 

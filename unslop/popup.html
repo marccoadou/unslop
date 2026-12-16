@@ -28,8 +28,13 @@
 <button>Bloquer</button><button value="trusted">Autoriser</button>
 </form>
 <small>Les comptes autorisés échappent aux filtres IA et mots-clés.</small><ul id="blocked"></ul>
+<label class="ads"><span>Blocage au survol<small>Sur les cartes avec un créateur identifiable.</small></span><input id="quickBlock" type="checkbox" role="switch" checked></label>
+<label class="ads"><span>Doublons visuels · expérimental<small>Compare les miniatures localement si le filtre des doublons est actif.</small></span><input id="visual" type="checkbox" role="switch"></label>
+<label class="ads"><span>Préchargement Pinterest<small>Une page d’avance si le filtrage retire au moins la moitié des résultats.</small></span><input id="preload" type="checkbox" role="switch" checked></label>
 <label class="ads"><span>Bouton flottant de comparaison</span><input id="floating" type="checkbox" role="switch"></label>
 <label class="ads"><span>Ancien compactage Pinterest<small>Laisse désactivé pour préserver le défilement.</small></span><input id="compactGrid" type="checkbox" role="switch"></label>
+<div class="ads">Réglages et listes<button id="export">Exporter</button><button id="import">Importer</button></div>
+<input hidden id="backup" type="file" accept=".json,application/json"><small id="backupStatus" role="status"></small>
 </details>
 <footer>Sur Pinterest, recharge la page pour rétablir les épingles déjà retirées du fil.</footer>
 </main>
@@ -40,4 +45,5 @@
 <small>Chaque publication est comptée une fois, selon le premier motif de masquage. Une nouvelle recherche remet ces chiffres à zéro.</small>
 </dialog>
 <script src="popup.js"></script>
+<script src="preferences.js"></script>
 </html>
