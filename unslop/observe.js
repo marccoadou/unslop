@@ -42,13 +42,28 @@
     const response = root?.resource_response;
     const data = response?.data;
     const rows = Array.isArray(data) ? data : data?.results;
-    if (!Array.isArray(rows) || !policy.active) return false;
-    const keep = [], removed = [];
+    if (!Array.isArray(rows)) {
+      collect(root);
+      return false;
+    }
+    // A pin's classification lives on the pin itself. Avoid walking every
+    // image, tracking object, creator and board in an ordinary feed.
+    const hits = [], modules = [], keep = [], removed = [];
     for (const row of rows) {
-      if (row?.type === 'pin' && row.id && ((policy.ads && row.is_promoted === true) ||
+      if (row?.type !== 'pin') {
+        if (row) modules.push(row);
+        keep.push(row);
+        continue;
+      }
+      if (row.id && (row.is_promoted === true || Number.isInteger(row.digital_media_source_type))) {
+        hits.push([String(row.id), row.digital_media_source_type, row.is_promoted]);
+      }
+      if (policy.active && row.id && ((policy.ads && row.is_promoted === true) ||
           policy.types.includes(row.digital_media_source_type))) removed.push(row);
       else keep.push(row);
     }
+    if (modules.length) collect(modules);
+    if (hits.length) document.dispatchEvent(new CustomEvent('unslop:pins',{detail:hits}));
     // A completely empty page can terminate infinite scroll. Keep one
     // masked anchor for the native loader when the entire batch matches.
     if (!keep.length && removed.length) keep.push(removed.pop());
@@ -63,7 +78,6 @@
   function readFeed(value) {
     try {
       const json = typeof value === 'string' ? JSON.parse(value) : value;
-      collect(json);
       if (filterFeed(json) && typeof value === 'string') return JSON.stringify(json);
     } catch { /* Leave unrecognised response bodies untouched. */ }
     return value;

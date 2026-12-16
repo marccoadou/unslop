@@ -398,4 +398,10 @@ test('Pinterest native Less AI filter follows pin searches and respects pause', 
   await page.goto('https://fr.pinterest.com/search/boards/?q=design');
   await page.waitForFunction(()=>document.querySelector('#unslop-compare'));
   assert.equal(page.url(),'https://fr.pinterest.com/search/boards/?q=design');
+  const countBefore = requests.length;
+  await page.evaluate(()=>document.querySelector('main').innerHTML='<a href="/search/pins/?q=art&color=red">art</a>');
+  await page.getByText('art',{exact:true}).click();
+  await page.waitForURL(u=>u.searchParams.get('filter_genai')==='true');
+  assert.equal(requests.length,countBefore+1);
+  assert.equal(new URL(requests.at(-1)).searchParams.get('color'),'red');
 });

@@ -29,6 +29,25 @@
     url.searchParams.set('filter_genai','true');
     location.replace(url.href);
   }
+  // For ordinary links, send the filtered URL on the very first navigation.
+  // Leave the active search chip and manual overrides alone.
+  function prepareLink(event) {
+    if (!enabled || event.defaultPrevented) return;
+    const link = event.target.closest?.('a[href*="/search/pins"]');
+    if (!link) return;
+    const url = new URL(link.href);
+    const query = url.searchParams.get('q');
+    if (url.origin !== location.origin || !/^\/search\/pins\/?$/.test(url.pathname) ||
+        !query?.trim() || query === handled || url.searchParams.get('filter_genai') === 'true') return;
+    const original = link.getAttribute('href');
+    url.searchParams.set('filter_genai','true');
+    link.href = url.href;
+    setTimeout(() => {
+      if (link.href === url.href) link.setAttribute('href',original);
+    },0);
+  }
+  document.addEventListener('click',prepareLink,true);
+  document.addEventListener('auxclick',prepareLink,true);
   window.navigation?.addEventListener('currententrychange',activate);
   window.addEventListener('popstate',activate);
   window.addEventListener('pageshow',activate);

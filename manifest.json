@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Unslop pour Pinterest, Behance et Dribbble",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Filtre les créations associées à l’IA sur Pinterest, Behance et Dribbble.",
   "permissions": [
     "storage"

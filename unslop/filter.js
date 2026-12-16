@@ -40,6 +40,7 @@
 
   // Initial data can precede the first request and can arrive in streamed chunks.
   const parsed = new WeakSet();
+  let scriptsDirty = true;
   function initialData() {
     for (const script of document.querySelectorAll('script[type="application/json"],script#__PWS_INITIAL_PROPS__,script#__PWS_DATA__')) {
       if (parsed.has(script) || !script.textContent) continue;
@@ -83,7 +84,7 @@
       if (!tile.hasAttribute(masked)) tile.setAttribute(masked,'');
       if (measured.has(tile)) continue;
       measured.add(tile);
-      resizeObserver.observe(tile);
+      if (compactGrid) resizeObserver.observe(tile);
     }
     const offsets = new Map();
     for (const grid of grids) {
@@ -290,9 +291,30 @@
     }
     rebuild = false;
   }
+  let counterTimer, counterLabel = '', counterText = '';
+  function updateCounter(label,total) {
+    const text = label + ' · ' + total;
+    counterText = text;
+    if (control.textContent === text) return;
+    // Keep card masking immediate. Coalesce only the changing digits while
+    // scrolling, with a bounded delay so continuous scroll still updates.
+    if (compactGrid || gallery || counterLabel !== label || control.hidden || !total || !enabled) {
+      counterLabel = label;
+      control.textContent = text;
+    } else if (!counterTimer) {
+      counterTimer = setTimeout(()=>{
+        counterTimer = null;
+        if (control.textContent !== counterText) control.textContent = counterText;
+      },120);
+    }
+  }
+  let lastPreview = new Set(), lastHidden = new Set();
   function render() {
     pending = false;
-    if (!dribbble) initialData();
+    if (!dribbble && (gallery || scriptsDirty)) {
+      scriptsDirty = false;
+      initialData();
+    }
     const hidden = new Set(), grids = new Set(), collapsed = new Set();
     const matches = new Set();
     if (enabled && gallery) {
@@ -320,22 +342,24 @@
     if (document.body && !control.isConnected) document.body.append(control);
     const label = comparing ? 'Réactiver le filtre' : dribbble ? 'Voir les créations filtrées' : behance ? 'Voir les projets filtrés' : 'Voir les épingles filtrées';
     const total = matches.size + updatePanel();
-    const text = label + ' · ' + total;
-    if (control.textContent !== text) control.textContent = text;
-    control.hidden = !enabled || (!comparing && !total);
-    control.setAttribute('aria-pressed', String(comparing));
-    for (const tile of document.querySelectorAll('[data-unslop-preview]')) {
+    updateCounter(label,total);
+    const hideControl = !enabled || (!comparing && !total);
+    if (control.hidden !== hideControl) control.hidden = hideControl;
+    if (control.getAttribute('aria-pressed') !== String(comparing)) control.setAttribute('aria-pressed', String(comparing));
+    for (const tile of lastPreview) {
       if (!comparing || !matches.has(tile)) tile.removeAttribute('data-unslop-preview');
     }
     if (comparing) for (const tile of matches) {
       if (!tile.hasAttribute('data-unslop-preview')) tile.setAttribute('data-unslop-preview','');
     }
+    lastPreview = comparing ? matches : new Set();
     for (const tile of early) if (!collapsed.has(tile)) tile.removeAttribute(masked);
     early.clear();
     compact(grids, collapsed);
-    for (const el of document.querySelectorAll('[' + marker + ']')) {
+    for (const el of lastHidden) {
       if (!hidden.has(el)) el.removeAttribute(marker);
     }
+    lastHidden = hidden;
     for (const el of hidden) if (!el.hasAttribute(marker)) el.setAttribute(marker,'');
   }
 
@@ -349,24 +373,40 @@
     let layout = false;
     for (const r of records) {
       const target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-      if (!target || target === control) continue;
+      if (!target || target === control || panel.contains(target)) continue;
       if (r.attributeName === 'style') {
         if (parents.has(target.parentElement) && !target.matches(gridSelector)) rebuild = true;
-        if (candidates.has(target)) layout = true;
+        if (candidates.has(target) && (compactGrid || measured.has(target) || lastHidden.has(target))) layout = true;
         continue;
       }
       if (r.attributeName === 'data-grid-item' || r.attributeName === 'data-test-id') rebuild = true;
       if (r.type === 'childList') {
-        for (const node of [...r.addedNodes,...r.removedNodes]) {
+        // Pinterest's virtualized list swaps individual tiles during scroll.
+        // Update membership directly for ordinary inserts/removals. A whole
+        // grid replacement or an unknown wrapper still needs discovery.
+        const direct = parents.has(target);
+        for (const node of r.removedNodes) {
           if (node.nodeType !== 1) continue;
-          if (parents.has(target) || node.matches(tileSelector) || node.querySelector(tileSelector)) rebuild = true;
-          if (node.matches('script') || node.querySelector('script')) layout = true;
+          if (direct && candidates.delete(node)) {
+            layout = true;
+            signals.delete(node);
+          } else if (node.matches(tileSelector) || node.querySelector(tileSelector)) rebuild = true;
+        }
+        for (const node of r.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.matches('script') || node.querySelector('script')) scriptsDirty = layout = true;
+          if (direct && node.matches(gridSelector)) {
+            candidates.add(node);
+            dirty.add(node);
+            continue;
+          }
+          if (direct || node.matches(tileSelector) || node.querySelector(tileSelector)) rebuild = true;
         }
       }
       let tile = target;
       while (tile && !candidates.has(tile)) tile = tile.parentElement;
       if (tile) dirty.add(tile);
-      if (target.tagName === 'SCRIPT') layout = true;
+      if (target.tagName === 'SCRIPT') scriptsDirty = layout = true;
     }
     if (!dirty.size && !rebuild && !layout) return;
     if (rebuild) {
@@ -377,8 +417,10 @@
     for (const tile of dirty) {
       signals.delete(tile);
       if (enabled && !comparing && candidates.has(tile) && matchPin(tile)) {
-        tile.setAttribute(masked,'');
-        early.add(tile);
+        if (!tile.hasAttribute(masked)) {
+          tile.setAttribute(masked,'');
+          early.add(tile);
+        }
       }
     }
     schedule();
@@ -393,7 +435,11 @@
     enabled = settings.enabled !== false;
     globalThis.unslopNativeFilter?.(enabled);
     hideAds = settings.hideAds !== false;
-    compactGrid = settings.legacyCompact === true;
+    if (compactGrid !== (settings.legacyCompact === true)) {
+      compactGrid = settings.legacyCompact === true;
+      resizeObserver.disconnect();
+      if (compactGrid) for (const tile of measured) resizeObserver.observe(tile);
+    }
     if (!enabled) comparing = false;
     mode = Object.hasOwn(modes,settings.mode) ? settings.mode : 'standard';
     panelDirty = true;
