@@ -11,6 +11,26 @@
   const marker = 'data-unslop-hidden';
   let enabled = true, mode = 'standard', pending = false;
   let hideAds = true, compactGrid = false;
+  let blocked = new Set(), dedupe = true, floating = false;
+  const platform = dribbble ? 'dribbble' : behance ? 'behance' : 'pinterest';
+  function isBlocked(name) {
+    return typeof name === 'string' && blocked.has(platform+':'+name.replace(/^@/,'').toLowerCase());
+  }
+  function blockedCard(item) {
+    if (!blocked.size) return false;
+    if (isBlocked(item.dataset.username)) return true;
+    for (const link of item.querySelectorAll('a[href]')) {
+      if (!link.hostname || link.hostname.replace(/^www\./,'') !== location.hostname.replace(/^www\./,'') &&
+          !(platform === 'pinterest' && /(^|\.)pinterest\.(com|co\.uk|fr|ca|de|es|it)$/.test(link.hostname))) continue;
+      const user = link.pathname.match(/^\/([\w.-]+)\/?$/)?.[1];
+      if (user && isBlocked(user)) return true;
+    }
+    return false;
+  }
+  function imageKey(src) {
+    return typeof src === 'string' && src.match(/^https:\/\/i\.pinimg\.com\/(?:originals|\d+x(?:\d+)?(?:_RS)?)\/([a-f0-9/]{12,})\.\w+/i)?.[1];
+  }
+  const images = new Map(), owners = new Map(), anchors = new Set(), pages = new Map();
   const promoted = new Set();
   const anonymousAds = new WeakMap();
   function remember(id, type, isPromoted) {
@@ -54,6 +74,9 @@
           const row = stack.pop();
           if (!row || typeof row !== 'object') continue;
           if (behance && row.id && (row.covers || row.__typename === 'Project')) remember(String(row.id),row);
+          if (!behance && row.id && row.type === 'pin' && typeof row.pinner?.username === 'string') {
+            owners.set(String(row.id),row.pinner.username);
+          }
           if (!behance && row.id && (row.digital_media_source_type || row.is_promoted === true)) remember(String(row.id),row.digital_media_source_type,row.is_promoted);
           for (const key of Object.keys(row)) {
             if (row[key] && typeof row[key] === 'object') stack.push(row[key]);
@@ -78,10 +101,15 @@
         resizeObserver.unobserve(tile);
         measured.delete(tile);
         tile.removeAttribute(masked);
+        tile.removeAttribute('data-unslop-shrink');
       }
     }
     for (const tile of collapsed) {
       if (!tile.hasAttribute(masked)) tile.setAttribute(masked,'');
+      // Let auto-sized masonry cells report a small, nonzero height to
+      // Pinterest's own observer. Never shift fixed-coordinate siblings.
+      const shrink = !compactGrid && tile.matches(gridSelector) && (!tile.style.height || tile.style.height === 'auto');
+      tile.toggleAttribute('data-unslop-shrink',shrink);
       if (measured.has(tile)) continue;
       measured.add(tile);
       if (compactGrid) resizeObserver.observe(tile);
@@ -141,7 +169,7 @@
   }
 
   // Compare only in this tab, without touching the global pause setting.
-  let comparing = false;
+  let comparing = false, canCompare = false;
   // Recently excluded pins have no DOM tile. Preview them outside the grid.
   const excluded = new Map();
   const panel = document.createElement('aside');
@@ -154,6 +182,10 @@
     if (current === route) return;
     route = current;
     excluded.clear();
+    images.clear();
+    pages.clear();
+    owners.clear();
+    anchors.clear();
     panelDirty = true;
   }
   function sendPolicy() {
@@ -164,14 +196,49 @@
   }
   if (!gallery) {
     document.addEventListener('unslop:ready',sendPolicy);
+    document.addEventListener('unslop:classify', ({detail})=>{
+      if (!enabled || comparing || !Array.isArray(detail)) return;
+      resetRoute();
+      const batch = new Set();
+      for (const pin of detail) {
+        if (!pin || typeof pin.id !== 'string') continue;
+        anchors.delete(pin.id);
+        if (typeof pin.owner === 'string') owners.set(pin.id,pin.owner);
+        if (pin.reason) continue;
+        if (isBlocked(pin.owner)) pin.reason = 'blocked';
+        else if (dedupe) {
+          const key = imageKey(pin.image);
+          // Re-reading the same response (e.g. a fetch clone) is not a
+          // second page. Only compare page cursors when both are known.
+          const repeated = pin.page && pages.has(pin.id) && pages.get(pin.id) !== pin.page;
+          if (batch.has(pin.id) || repeated || (key && images.has(key) && images.get(key) !== pin.id)) pin.reason = 'duplicate';
+          else {
+            batch.add(pin.id);
+            if (pin.page) pages.set(pin.id,pin.page);
+            if (key) images.set(key,pin.id);
+          }
+        }
+      }
+      document.dispatchEvent(new CustomEvent('unslop:classified',{detail:detail.map(pin=>pin?.reason)}));
+      while (pages.size > 5000) pages.delete(pages.keys().next().value);
+      while (images.size > 5000) images.delete(images.keys().next().value);
+      while (owners.size > 5000) owners.delete(owners.keys().next().value);
+    });
+    document.addEventListener('unslop:anchor', ({detail})=>{
+      if (detail?.reason === 'duplicate' && typeof detail.id === 'string') {
+        anchors.add(detail.id);
+        if (anchors.size > 5000) anchors.delete(anchors.values().next().value);
+      }
+      schedule();
+    });
     document.addEventListener('unslop:removed', event=>{
       resetRoute();
       if (!Array.isArray(event.detail)) return;
       for (const entry of event.detail) {
         if (!Array.isArray(entry)) continue;
-        const [id,url,ad,type] = entry;
+        const [id,url,ad,type,reason,owner] = entry;
         if (typeof id !== 'string' || !/^[\w-]{1,256}$/.test(id)) continue;
-        excluded.set(id,{url,ad,type});
+        excluded.set(id,{url,ad,type,reason,owner});
         counted.add(id);
         if (excluded.size > 100) excluded.delete(excluded.keys().next().value);
       }
@@ -182,14 +249,15 @@
   function updatePanel() {
     if (gallery) return 0;
     resetRoute();
-    const rows = [...excluded].filter(([,p])=> (hideAds && p.ad) || modes[mode].includes(p.type));
+    const rows = [...excluded].filter(([,p])=> (hideAds && p.ad) || modes[mode].includes(p.type) ||
+      (p.reason === 'duplicate' && dedupe) || isBlocked(p.owner));
     if (!enabled || !comparing || !rows.length) panel.remove();
     else if (panelDirty || !panel.isConnected) {
       panel.replaceChildren();
       const heading = document.createElement('strong');
       heading.textContent = 'Épingles filtrées récemment';
       panel.append(heading);
-      for (const [id,{url,ad}] of rows.reverse()) {
+      for (const [id,{url,ad,reason}] of rows.reverse()) {
         const card = document.createElement(/^\d+$/.test(id) ? 'a' : 'span');
         if (card.tagName === 'A') card.href = '/pin/'+id+'/';
         if (typeof url === 'string' && /^https:\/\/i\.pinimg\.com\//.test(url)) {
@@ -200,7 +268,7 @@
           image.src = url;
           card.append(image);
         }
-        card.append(ad ? 'Sponsorisé' : 'Modifiée par IA');
+        card.append(reason === 'blocked' ? 'Créateur bloqué' : reason === 'duplicate' ? 'Doublon' : ad && hideAds ? 'Sponsorisé' : 'Modifiée par IA');
         panel.append(card);
       }
       document.body?.append(panel);
@@ -250,19 +318,27 @@
       const id = node.dataset.pinId || node.dataset.testPinId;
       if (id) ids.add(id);
     }
-    const result = {ids:[...ids], ad:hasAdLabel(item),
+    const image = item.querySelector('a[href*="/pin/"] img[src*="i.pinimg.com"]');
+    const result = {blocked:blockedCard(item),image:imageKey(image?.src),ids:[...ids], ad:hasAdLabel(item),
       collection:links > 1 || item.querySelectorAll('[data-test-id="pin"]').length > 1};
     signals.set(item,result);
     return result;
   }
+  function anonymousId(item) {
+    if (!anonymousAds.has(item)) anonymousAds.set(item, Symbol());
+    return anonymousAds.get(item);
+  }
   function matchPin(item) {
-    const {ids,ad,collection} = inspect(item);
+    const {ids,ad,collection,blocked:byCreator} = inspect(item);
     if (hideAds && (ad || ids.some(id=>promoted.has(id)))) {
       if (ids.length) return ids[0];
-      if (!anonymousAds.has(item)) anonymousAds.set(item, Symbol());
-      return anonymousAds.get(item);
+      return anonymousId(item);
     }
-    if (!collection) return ids.find(id=>modes[mode].includes(types.get(id)));
+    if (!collection) {
+      const match = ids.find(id=>modes[mode].includes(types.get(id)) || isBlocked(owners.get(id)));
+      if (match) return match;
+      if (byCreator) return ids[0] || anonymousId(item);
+    }
   }
 
   const pinSelector = '[data-test-id="pin"]';
@@ -308,6 +384,16 @@
       },120);
     }
   }
+  let lastBadge, badgeTimer;
+  function refreshBadge() {
+    const badge = enabled && !comparing ? counted.size : 0;
+    if (lastBadge === badge) return;
+    lastBadge = badge;
+    if (!badgeTimer) badgeTimer = setTimeout(()=>{
+      badgeTimer = null;
+      if (chrome.runtime?.id) chrome.runtime.sendMessage({badge:lastBadge}).catch(()=>{});
+    },150);
+  }
   let lastPreview = new Set(), lastHidden = new Set();
   function render() {
     pending = false;
@@ -316,19 +402,37 @@
       initialData();
     }
     const hidden = new Set(), grids = new Set(), collapsed = new Set();
+    resetRoute();
+    const seen = new Set();
+    function duplicate(key) {
+      if (!dedupe || !key) return false;
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    }
     const matches = new Set();
     if (enabled && gallery) {
-      for (const [item,id] of gallery.cards(mode,types)) {
+      for (const [item,id] of gallery.cards(mode,types,(item,id)=>blockedCard(item) || duplicate(id))) {
         matches.add(item);
         if (!comparing) {
           counted.add(id);
           hidden.add(item);
         }
       }
-    } else if (enabled && (types.size || hideAds)) {
+    } else if (enabled && (types.size || hideAds || blocked.size || dedupe)) {
       if (rebuild) indexPins();
+      const anchorCopies = new Map();
+      if (dedupe && anchors.size) for (const item of candidates) {
+        const {ids} = inspect(item);
+        if (ids.length === 1 && anchors.has(ids[0])) anchorCopies.set(ids[0],(anchorCopies.get(ids[0]) || 0)+1);
+      }
       for (const item of candidates) {
-        const id = matchPin(item);
+        let id = matchPin(item);
+        if (!id && dedupe) {
+          const pin = inspect(item);
+          if (!pin.collection && pin.ids.length === 1 &&
+              (anchorCopies.get(pin.ids[0]) === 1 || duplicate(pin.ids[0]) || duplicate(pin.image && 'image:'+pin.image))) id = pin.ids[0];
+        }
         if (!id) continue;
         matches.add(item);
         if (comparing) continue;
@@ -342,8 +446,10 @@
     if (document.body && !control.isConnected) document.body.append(control);
     const label = comparing ? 'Réactiver le filtre' : dribbble ? 'Voir les créations filtrées' : behance ? 'Voir les projets filtrés' : 'Voir les épingles filtrées';
     const total = matches.size + updatePanel();
-    updateCounter(label,total);
-    const hideControl = !enabled || (!comparing && !total);
+    if (floating || comparing) updateCounter(label,total);
+    refreshBadge();
+    canCompare = enabled && (comparing || total > 0);
+    const hideControl = !enabled || (!comparing && (!floating || !total));
     if (control.hidden !== hideControl) control.hidden = hideControl;
     if (control.getAttribute('aria-pressed') !== String(comparing)) control.setAttribute('aria-pressed', String(comparing));
     for (const tile of lastPreview) {
@@ -364,6 +470,7 @@
   }
 
   window.addEventListener('resize', schedule);
+  window.addEventListener('pageshow', event=>{ if (event.persisted) { lastBadge = undefined; schedule(); } });
   // Mask new matches in the mutation microtask, before the next paint.
   // Leave geometry reads and column movement to a single animation frame.
   const early = new Set();
@@ -427,12 +534,17 @@
   }
   new MutationObserver(onChanges).observe(document, {
     subtree:true, childList:true, characterData:true, attributes:true,
-    attributeFilter:dribbble
+    attributeFilter:['data-username','src',...(dribbble
       ? ['href','aria-label','title','alt','data-tags','data-shot-tags','data-title','data-shot-title','data-shot-description','data-shot-id']
-      : [...(behance ? ['aria-label','title'] : ['style','title','aria-label','data-is-promoted','data-pin-id','data-test-pin-id']),'href','data-test-id','data-grid-item']
+      : [...(behance ? ['aria-label','title'] : ['style','title','aria-label','data-is-promoted','data-pin-id','data-test-pin-id']),'href','data-test-id','data-grid-item'])]
   });
   function configure(settings) {
     enabled = settings.enabled !== false;
+    floating = settings.floating === true;
+    blocked = new Set(settings.blocked || []);
+    for (const tile of candidates) signals.delete(tile);
+    dedupe = settings.dedupe !== false;
+    if (!dedupe) { images.clear(); pages.clear(); anchors.clear(); }
     globalThis.unslopNativeFilter?.(enabled && settings.autoLessAI !== false);
     hideAds = settings.hideAds !== false;
     if (compactGrid !== (settings.legacyCompact === true)) {
@@ -446,9 +558,11 @@
     sendPolicy();
     schedule();
   }
-  chrome.storage.local.get(['enabled','mode','hideAds','autoLessAI','legacyCompact']).then(configure);
-  chrome.storage.local.onChanged.addListener(() => chrome.storage.local.get(['enabled','mode','hideAds','autoLessAI','legacyCompact']).then(configure));
+  const loadSettings = () => chrome.storage.local.get(null).then(configure);
+  loadSettings();
+  chrome.storage.local.onChanged.addListener(loadSettings);
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message === 'stats') reply({count:counted.size,behance:!!behance,dribbble:!!dribbble});
+    if (message === 'compare' && enabled) { control.click(); reply(true); }
+    if (message === 'stats') reply({comparing,canCompare,count:counted.size,behance:!!behance,dribbble:!!dribbble});
   });
 })();

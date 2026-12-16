@@ -51,3 +51,8 @@
 #unslop-recent strong {grid-column:1/-1}
 #unslop-recent :is(a,span) {color:inherit;font-size:12px}
 #unslop-recent img {width:100%;display:block;border-radius:10px;margin-bottom:4px}
+[data-unslop-shrink] {
+  height: 1px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}

@@ -3,10 +3,18 @@ const compactGrid = document.querySelector('#compactGrid');
 const hideAds = document.querySelector('#hideAds');
 const enabled = document.querySelector('#enabled');
 const state = document.querySelector('#state');
+const dedupe = document.querySelector('#dedupe');
+const floating = document.querySelector('#floating');
+const compare = document.querySelector('#compare');
+const site = document.querySelector('#site');
+const handle = document.querySelector('#handle');
+let tabId, initialized = false;
 function update() {
   state.textContent = enabled.checked ? 'Activé' : 'En pause';
 }
-chrome.storage.local.get(['enabled','mode','hideAds','autoLessAI','legacyCompact']).then(settings => {
+chrome.storage.local.get(['enabled','mode','hideAds','dedupe','floating','autoLessAI','legacyCompact']).then(settings => {
+  dedupe.checked = settings.dedupe !== false;
+  floating.checked = settings.floating === true;
   compactGrid.checked = settings.legacyCompact === true;
   autoLessAI.checked = settings.autoLessAI !== false;
   hideAds.checked = settings.hideAds !== false;
@@ -16,15 +24,23 @@ chrome.storage.local.get(['enabled','mode','hideAds','autoLessAI','legacyCompact
   }
   update();
 });
-document.addEventListener('change', () => {
+document.addEventListener('change', event => {
+  if (!event.target.matches('input[type=checkbox],input[type=radio]')) return;
   update();
-  chrome.storage.local.set({enabled:enabled.checked,hideAds:hideAds.checked,autoLessAI:autoLessAI.checked,legacyCompact:compactGrid.checked,mode:document.querySelector('input[name=mode]:checked').value});
+  chrome.storage.local.set({dedupe:dedupe.checked,floating:floating.checked,enabled:enabled.checked,hideAds:hideAds.checked,autoLessAI:autoLessAI.checked,legacyCompact:compactGrid.checked,mode:document.querySelector('input[name=mode]:checked').value});
 });
 async function stats() {
   const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
   if (!tab) return;
+  tabId = tab.id;
   try {
-    const {count,behance,dribbble} = await chrome.tabs.sendMessage(tab.id,'stats');
+    const {count,behance,dribbble,comparing,canCompare} = await chrome.tabs.sendMessage(tab.id,'stats');
+    if (!initialized) {
+      initialized = true;
+      site.value = dribbble ? 'dribbble' : behance ? 'behance' : 'pinterest';
+    }
+    compare.hidden = !canCompare;
+    compare.textContent = comparing ? 'Réactiver' : 'Comparer';
     document.querySelector('#count').textContent = count.toLocaleString('fr');
     if (behance || dribbble) {
       const descriptions = dribbble
@@ -39,7 +55,37 @@ async function stats() {
       : count === 1
       ? 'épingle masquée depuis le chargement'
       : 'épingles masquées depuis le chargement';
-  } catch { /* No content script in this tab. */ }
+  } catch { compare.hidden = true; }
 }
 stats();
 setInterval(stats,1000);
+compare.onclick = async () => {
+  await chrome.tabs.sendMessage(tabId,'compare');
+  window.close();
+};
+async function accounts(change) {
+  const {blocked=[]} = await chrome.storage.local.get('blocked');
+  const keys = new Set(blocked);
+  if (change) {
+    change(keys);
+    await chrome.storage.local.set({blocked:[...keys]});
+  }
+  const list = document.querySelector('#blocked');
+  list.replaceChildren();
+  for (const key of [...keys].sort()) {
+    const [platform,name] = key.split(':');
+    const row = document.createElement('li');
+    const remove = document.createElement('button');
+    remove.textContent = 'Débloquer';
+    remove.onclick = () => accounts(set=>set.delete(key));
+    row.append(platform+' · @'+name,remove);
+    list.append(row);
+  }
+}
+document.querySelector('#block').onsubmit = event => {
+  event.preventDefault();
+  const key = site.value+':'+handle.value.replace(/^@/,'').toLowerCase();
+  accounts(set=>set.add(key));
+  handle.value = '';
+};
+accounts();

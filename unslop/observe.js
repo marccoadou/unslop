@@ -49,29 +49,50 @@
     // A pin's classification lives on the pin itself. Avoid walking every
     // image, tracking object, creator and board in an ordinary feed.
     const hits = [], modules = [], keep = [], removed = [];
-    for (const row of rows) {
-      if (row?.type !== 'pin') {
-        if (row) modules.push(row);
-        keep.push(row);
-        continue;
+    // Ask the isolated script for per-row decisions. Never publish the
+    // user's list of blocked handles to page scripts.
+    const pins = rows.map(row => {
+      if (!row?.id || !(row.type === 'pin' || (!row.type && row.images && row.pinner))) return null;
+      const image = row.images?.orig?.url || row.images?.['474x']?.url || row.images?.['236x']?.url;
+      const ad = row.is_promoted === true || row.isPromoted === true;
+      const type = row.digital_media_source_type;
+      const id = String(row.id);
+      if (ad || Number.isInteger(type)) hits.push([id,type,ad]);
+      return {id,image,ad,type,page:typeof response.bookmark === 'string' ? response.bookmark : null,owner:row.pinner?.username,
+        preview:row.images?.['236x']?.url || row.images?.['474x']?.url || image,
+        reason:policy.ads && ad ? 'ad' : policy.types.includes(type) ? 'ai' : ''};
+    });
+    if (policy.active) {
+      // Chrome copies CustomEvent detail between execution worlds.
+      function receive({detail}) {
+        if (!Array.isArray(detail)) return;
+        for (const [i,pin] of pins.entries()) {
+          if (pin && (detail[i] === 'duplicate' || detail[i] === 'blocked')) pin.reason = detail[i];
+        }
       }
-      if (row.id && (row.is_promoted === true || Number.isInteger(row.digital_media_source_type))) {
-        hits.push([String(row.id), row.digital_media_source_type, row.is_promoted]);
-      }
-      if (policy.active && row.id && ((policy.ads && row.is_promoted === true) ||
-          policy.types.includes(row.digital_media_source_type))) removed.push(row);
+      document.addEventListener('unslop:classified',receive);
+      try { document.dispatchEvent(new CustomEvent('unslop:classify',{detail:pins})); }
+      finally { document.removeEventListener('unslop:classified',receive); }
+    }
+    for (const [i,row] of rows.entries()) {
+      if (!pins[i] && row) modules.push(row);
+      if (policy.active && pins[i]?.reason) removed.push(pins[i]);
       else keep.push(row);
     }
     if (modules.length) collect(modules);
     if (hits.length) document.dispatchEvent(new CustomEvent('unslop:pins',{detail:hits}));
     // A completely empty page can terminate infinite scroll. Keep one
     // masked anchor for the native loader when the entire batch matches.
-    if (!keep.length && removed.length) keep.push(removed.pop());
+    if (!keep.length && removed.length) {
+      // Keep the original data shape for the pagination anchor.
+      const anchor = removed.pop();
+      keep.push(rows.at(-1));
+      document.dispatchEvent(new CustomEvent('unslop:anchor',{detail:anchor}));
+    }
     if (!removed.length) return false;
     if (Array.isArray(data)) response.data = keep;
     else data.results = keep;
-    const detail = removed.map(pin => [String(pin.id),pin.images?.['236x']?.url ||
-      pin.images?.['474x']?.url || pin.images?.orig?.url, pin.is_promoted === true, pin.digital_media_source_type]);
+    const detail = removed.map(pin => [pin.id,pin.preview,pin.ad,pin.type,pin.reason,pin.owner]);
     document.dispatchEvent(new CustomEvent('unslop:removed',{detail}));
     return true;
   }

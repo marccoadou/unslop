@@ -8,7 +8,11 @@
 
 ## Utilisation
 
-Le bouton **Voir les épingles filtrées**, **Voir les projets filtrés** ou **Voir les créations filtrées** apparaît en bas à gauche quand la grille contient des cartes masquées. Il affiche leur nombre dans la grille chargée. Cliquer pour les révéler avec un contour orange, puis sur **Réactiver le filtre** pour les masquer. La comparaison reste limitée à cet onglet jusqu’au rechargement. Pour désactiver le filtre partout sans contour, utiliser l’interrupteur du menu Unslop.
+Épingle Unslop dans Chrome pour voir le compteur de l’onglet sur son icône. Le badge disparaît pendant la pause et la comparaison. Dans le menu, **Comparer** révèle les cartes filtrées avec un contour orange. **Réactiver le filtre** revient à la grille filtrée. La comparaison reste limitée à l’onglet. Pour garder le bouton de comparaison sur la page, active **Bouton flottant de comparaison** dans **Créateurs bloqués et affichage**.
+
+**Masquer les doublons** est actif par défaut. Unslop conserve la première publication admissible parmi les cartes portant le même identifiant. Sur Pinterest, il repère aussi les images qui partagent le même chemin de fichier sur i.pinimg.com, même en différentes résolutions. Les recadrages et les fichiers réencodés peuvent passer. Les listes Pinterest utilisent un historique limité à la recherche en cours.
+
+Dans **Créateurs bloqués et affichage**, choisis le site, saisis l’identifiant du profil (avec ou sans @) et clique sur **Bloquer**. **Débloquer** retire une entrée. La liste reste dans Chrome et concerne uniquement Unslop. Une carte sans identifiant de compte ni lien de profil identifiable peut rester visible. Recharge Pinterest pour récupérer les résultats déjà retirés avant affichage.
 
 Le mode Standard est actif par défaut. Les réglages sont communs aux trois sites et s’appliquent aux onglets ouverts. Le compteur cumule les identifiants distincts masqués dans l’onglet depuis le chargement du document, y compris si le filtre est ensuite suspendu. Recharger la page le remet à zéro.
 
@@ -28,9 +32,9 @@ Ces indices peuvent produire des faux positifs ou manquer des projets. Les résu
 
 L’option **« Moins d’IA » sur Pinterest** est activée par défaut. Tu peux la désactiver dans le menu d’Unslop sans modifier le filtrage local ni les filtres déjà sélectionnés sur Pinterest. Quand Unslop et cette option sont actifs, chaque nouvelle recherche d’épingles sur `/search/pins/?q=…` utilise le filtre natif **Moins d’IA** (`filter_genai=true`). Si le paramètre manque, l’extension recharge les résultats avec le filtre en conservant les autres paramètres. Tu peux décocher le filtre pour la recherche en cours. La pause suspend l’activation automatique sans retirer le filtre déjà sélectionné dans Pinterest.
 
-Par défaut, Unslop filtre les listes d’épingles renvoyées pour l’accueil, la recherche et les suggestions avant que Pinterest ne calcule la grille. L’ordre des éléments conservés et les curseurs de pagination sont préservés. Si tout un lot est filtré, une carte masquée reste dans le lot pour éviter de signaler la fin du fil. Les contenus déjà intégrés à la page ou détectés uniquement par leur libellé peuvent encore laisser des espaces. L’ancien compactage manuel reste disponible sur demande et peut perturber le défilement.
+Par défaut, Unslop filtre les listes d’épingles renvoyées pour l’accueil, la recherche et les suggestions avant que Pinterest ne calcule la grille. L’ordre des éléments conservés et les curseurs de pagination sont préservés. Si tout un lot est filtré, une carte masquée reste dans le lot pour éviter de signaler la fin du fil. Quand une annonce est reconnue plus tard, Unslop réduit sa carte à 1 px si sa hauteur est automatique pour que Pinterest recalcule la colonne. Les grilles à coordonnées fixes ou qui ne réagissent pas au redimensionnement peuvent encore laisser des espaces. L’ancien compactage manuel reste disponible sur demande et peut perturber le défilement.
 
-**Voir les épingles filtrées** affiche dans un panneau les dernières épingles retirées de la liste (100 au maximum par page, avec miniature si disponible). Les cartes déjà présentes dans la grille sont révélées avec un contour orange. La comparaison suspend le filtrage des nouveaux lots dans cet onglet. Après un changement de réglage, recharger Pinterest pour reconstruire les lots déjà traités.
+**Comparer** affiche dans un panneau les dernières épingles retirées de la liste (100 au maximum par page, avec miniature si disponible). Les cartes déjà présentes dans la grille sont révélées avec un contour orange. La comparaison suspend le filtrage des nouveaux lots dans cet onglet. Après un changement de réglage, recharger Pinterest pour reconstruire les lots déjà traités.
 
 L’option **Masquer les publicités** est activée par défaut. Elle masque les cartes identifiées par le champ `is_promoted` ou une mention publicitaire reconnue en français ou en anglais. La comparaison les révèle avec les épingles IA. Désactiver cette option laisse le filtre IA actif, y compris pour les publicités qui répondent aussi aux critères IA. La pause générale suspend les deux filtres. Les annonces restent téléchargées par Pinterest.
 
@@ -44,7 +48,7 @@ Les codes proviennent du client web observé de Pinterest. Le code 15 est un ajo
 
 ### Confidentialité et compatibilité
 
-Le script de page filtre localement les réponses JSON des listes Pinterest prises en charge (fetch et XMLHttpRequest) et observe les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Le panneau de comparaison peut charger des miniatures depuis i.pinimg.com à son ouverture. Seuls les réglages sont conservés dans le stockage local de Chrome.
+Le script de page filtre localement les réponses JSON des listes Pinterest prises en charge (fetch et XMLHttpRequest) et observe les réponses GraphQL sur Behance. Le script isolé lit aussi les données initiales et ajuste les cartes présentes dans la grille. Le panneau de comparaison peut charger des miniatures depuis i.pinimg.com à son ouverture. Seuls les réglages et la liste des créateurs bloqués sont conservés dans le stockage local de Chrome.
 
 Les domaines pris en charge sont dribbble.com, behance.net, pinterest.com, .fr, .ca, .co.uk, .de, .es et .it, y compris leurs sous-domaines. Les changements de structure du site, certaines annonces et les grilles virtualisées peuvent laisser passer des cartes ou créer des espaces pendant le défilement.
 

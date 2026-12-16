@@ -24,7 +24,7 @@
     if (fields.some(t => explicit.test(clean(t)))) return true;
     return mode === 'strict' && [...fields,...tags].some(t => ambiguous.test(clean(t)));
   }
-  function cards(mode) {
+  function cards(mode, known, extra) {
     const results = new Map(), seen = new Set();
     const current = shotId(location);
     for (const link of document.querySelectorAll(linkSelector)) {
@@ -35,7 +35,7 @@
       if (!item || seen.has(item)) continue;
       seen.add(item);
       if ([...item.querySelectorAll(linkSelector)].some(a => shotId(a) && shotId(a) !== id)) continue;
-      if (matches(item,link,mode)) results.set(item,id);
+      if (matches(item,link,mode) || extra(item,id)) results.set(item,id);
     }
     return results;
   }

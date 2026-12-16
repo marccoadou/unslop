@@ -3,6 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
+async function enableFloating(ctx) {
+  const worker = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  await worker.evaluate(()=>chrome.storage.local.set({floating:true}));
+}
+
 for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:30000}, async t => {
   const dir=path.resolve(folder);
   const ctx=await chromium.launchPersistentContext('', {
@@ -10,6 +15,7 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
     args:['--disable-extensions-except='+dir,'--load-extension='+dir]
   });
   t.after(()=>ctx.close());
+  await enableFloating(ctx);
   const page=await ctx.newPage();
   page.setDefaultTimeout(4000);
   const errors=[];
@@ -65,6 +71,7 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await hidden.nth(3).waitFor({state:'attached'});
   await page.locator('main a').first().evaluate(el=>el.href='/pin/99/');
   await hidden.nth(3).waitFor({state:'detached'});
+  await popup.locator('summary').click();
   assert.equal(await popup.locator('#compactGrid').isChecked(),false);
   await popup.locator('#compactGrid').check();
   // Pinterest keeps explicit coordinates even when rows outside the viewport
@@ -209,6 +216,7 @@ for (const folder of ['.', 'unslop']) test('Unslop from ' + folder, {timeout:300
   await page.locator('[data-unslop-masked]').waitFor({state:'detached'});
   await tiles.first().locator('.badge').evaluate(el=>el.firstChild.data='Sponsorisé\u200b');
   await page.locator('[data-unslop-masked]').waitFor({state:'attached'});
+  await popup.locator('summary').click();
   await popup.locator('#hideAds').uncheck();
   await page.locator('[data-unslop-masked]').waitFor({state:'detached'});
   await popup.locator('#hideAds').check();
@@ -311,6 +319,7 @@ test('Pinterest builds native columns from filtered pages and keeps the cursor',
   const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
     args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
   t.after(()=>ctx.close());
+  await enableFloating(ctx);
   const page=await ctx.newPage();
   page.setDefaultTimeout(4000);
   await ctx.route('https://fr.pinterest.com/**',r=>{
@@ -421,4 +430,81 @@ test('Pinterest native Less AI filter follows pin searches and respects pause', 
   await autoLessAI.check();
   await page.waitForURL(u=>u.searchParams.get('q')==='illustration' && u.searchParams.get('filter_genai')==='true');
 
+});
+
+test('1.5 badge, comparison, dynamic grid, duplicates and per-site creator controls', async t=>{
+  const dir=path.resolve('unslop');
+  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+    args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
+  t.after(()=>ctx.close());
+  const worker=ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(4500);
+  const popup=await ctx.newPage();
+  popup.setDefaultTimeout(4500);
+  const image='https://i.pinimg.com/originals/aa/bb/cc/aabbcc1234567890.jpg';
+  const pin=(id,username,url)=>({id,type:'pin',pinner:{username},images:{orig:{url}}});
+  await ctx.route('https://**',r=>{
+    if (r.request().url().includes('BaseSearchResource')) return r.fulfill({json:{resource_response:{
+      data:{results:[pin('10','alice',image),pin('12','bob',image.replace('originals','236x')),
+        pin('13','studio'),pin('14','bob'),pin('14','bob')]},bookmark:'continue'}}});
+    if (r.request().url().includes('pinimg.com')) return r.abort();
+    return r.fulfill({contentType:'text/html; charset=utf-8',body:`<main style="position:relative">
+      <div data-grid-item style="position:absolute"><div style="height:300px">Sponsorisé</div></div>
+      <div data-grid-item style="position:absolute;top:320px"><a href="/pin/1/">First</a></div>
+      <div data-grid-item><a href="/pin/1/">Copy</a></div>
+      <div data-grid-item><a href="/pin/2/">Work</a><a href="/studio/">Studio</a></div></main>
+      <script>const grid=document.querySelector('main');
+      new ResizeObserver(()=>grid.children[1].style.top=grid.children[0].offsetHeight+20+'px').observe(grid.children[0]);</script>`});
+  });
+  await page.goto('https://fr.pinterest.com/');
+  await page.waitForFunction(()=>document.querySelector('main').children[1].offsetTop===21);
+  const hidden=page.locator('[data-unslop-hidden]');
+  await hidden.waitFor({state:'attached'});
+  assert.equal(await hidden.textContent(),'Copy');
+  assert.equal(await page.locator('#unslop-compare').isVisible(),false);
+  const popupURL=new URL('popup.html',worker.url()).href;
+  await popup.goto(popupURL);
+  await page.bringToFront();
+  await popup.locator('#compare').waitFor();
+  await popup.waitForFunction(async()=>{
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    return await chrome.action.getBadgeText({tabId:tab.id})==='2';
+  });
+  await popup.evaluate(()=>document.querySelector('#compare').click());
+  await page.waitForFunction(()=>document.querySelector('main').children[1].offsetTop===320);
+  await page.getByRole('button',{name:/Réactiver/}).click();
+  const settings=await ctx.newPage();
+  settings.setDefaultTimeout(4500);
+  await settings.goto(popupURL);
+  await settings.locator('#dedupe').uncheck();
+  await hidden.waitFor({state:'detached'});
+  await settings.locator('#dedupe').check();
+  await settings.locator('summary').click();
+  await settings.locator('#handle').fill('@Studio');
+  await settings.getByRole('button',{name:'Bloquer',exact:true}).click();
+  await hidden.nth(1).waitFor({state:'attached'});
+  const feed=()=>page.evaluate(async()=>{
+    const {data,bookmark}=(await (await fetch('/resource/BaseSearchResource/get/')).json()).resource_response;
+    return [data.results.map(p=>p.id),bookmark];
+  });
+  assert.deepEqual(await feed(),[['10','14'],'continue']);
+  await settings.reload();
+  await settings.locator('summary').click();
+  await settings.getByText('pinterest · @studio').waitFor();
+  await settings.getByText('Débloquer').click();
+  await hidden.nth(1).waitFor({state:'detached'});
+  assert.deepEqual(await feed(),[['10','13','14'],'continue']);
+  for (const [site,tag,url] of [['behance','article','gallery/123/test'],['dribbble','li','shots/123-test']]) {
+    await page.goto('https://'+(site==='behance'?'www.behance.net':'dribbble.com')+'/');
+    await page.evaluate(({tag,url})=>{
+      document.body.innerHTML=[1,2].map(n=>'<'+tag+'><a href="/'+url+'">Work '+n+'</a><a href="/studio">Studio</a></'+tag+'>').join('');
+    },{tag,url});
+    await hidden.waitFor({state:'attached'});
+    assert.equal(await hidden.textContent(),'Work 2Studio');
+    await settings.locator('#site').selectOption(site);
+    await settings.locator('#handle').fill('studio');
+    await settings.getByRole('button',{name:'Bloquer',exact:true}).click();
+    await hidden.nth(1).waitFor({state:'attached'});
+  }
 });

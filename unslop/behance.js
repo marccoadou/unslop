@@ -13,7 +13,7 @@
     if (ambiguous.test(title)) return 3;
     return 0;
   }
-  function cards(mode, known) {
+  function cards(mode, known, extra) {
     const matches = new Map();
     const seen = new Set();
     for (const link of document.querySelectorAll('a[href*="/gallery/"]')) {
@@ -30,7 +30,7 @@
         item.getAttribute('aria-label') || link.title || link.textContent;
       const tags = [...item.querySelectorAll('a[rel="tag"],a[href*="/tools/"]')].map(a=>a.textContent);
       const rank = Math.min(known.get(id) || Infinity, level({name:title,tags}) || Infinity);
-      if (rank <= levels[mode]) matches.set(item,id);
+      if (rank <= levels[mode] || extra(item,id)) matches.set(item,id);
     }
     return matches;
   }

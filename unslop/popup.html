@@ -6,7 +6,7 @@
 <header><img width="30" height="30" src="48.png" alt="">Unslop
 <label><span id="state">Activé</span><input id="enabled" type="checkbox" role="switch" aria-label="Activer le filtrage" checked></label></header>
 <main>
-<section><strong id="count">—</strong><span id="caption">Ouvre Pinterest, Behance ou Dribbble pour voir le compteur.</span></section>
+<section><strong id="count">—</strong><span id="caption">Ouvre Pinterest, Behance ou Dribbble pour voir le compteur.</span><button id="compare" hidden>Comparer</button></section>
 <fieldset>
 <legend>Filtrage</legend>
 <label><input name="mode" value="declared" type="radio"><span>Déclaré<small>Exclut les détections automatiques.</small></span></label>
@@ -15,7 +15,18 @@
 </fieldset>
 <label class="ads"><span>« Moins d’IA » sur Pinterest<small>Activer à chaque recherche d’épingles.</small></span><input id="autoLessAI" type="checkbox" role="switch" checked></label>
 <label class="ads"><span>Masquer les publicités<small>Pinterest uniquement</small></span><input id="hideAds" type="checkbox" role="switch" checked></label>
-<label class="ads"><span>Ancien compactage Pinterest<small>Laisse désactivé pour préserver le défilement.</small></span><input id="compactGrid" type="checkbox" role="switch" checked></label>
+<label class="ads"><span>Masquer les doublons</span><input id="dedupe" type="checkbox" role="switch" checked></label>
+<details id="more"><summary>Créateurs bloqués et affichage</summary>
+<form id="block">
+<label for="handle">Bloquer un créateur</label>
+<select id="site" aria-label="Plateforme"><option value="pinterest">Pinterest</option><option value="behance">Behance</option><option value="dribbble">Dribbble</option></select>
+<input id="handle" placeholder="@identifiant" required maxlength="100" pattern="@?[a-zA-Z0-9._\-]+" aria-label="Identifiant du créateur">
+<button>Bloquer</button>
+</form>
+<ul id="blocked"></ul>
+<label class="ads"><span>Bouton flottant de comparaison</span><input id="floating" type="checkbox" role="switch"></label>
+<label class="ads"><span>Ancien compactage Pinterest<small>Laisse désactivé pour préserver le défilement.</small></span><input id="compactGrid" type="checkbox" role="switch"></label>
+</details>
 <footer>Sur Pinterest, recharge la page pour rétablir les épingles déjà retirées du fil.</footer>
 </main>
 <script src="popup.js"></script>

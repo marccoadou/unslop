@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-body{margin:0;width:364px;background:#fafbf7;color:#153e34;font:14px/1.4 system-ui,sans-serif}
+body{margin:0;width:388px;background:#fafbf7;color:#153e34;font:14px/1.4 system-ui,sans-serif}
 header,header label,section,fieldset label{display:flex;align-items:center;gap:10px}
 header{padding:12px 20px;font-size:21px;font-weight:750;letter-spacing:-.7px}
 header label{margin-left:auto;font-size:13px;font-weight:550;letter-spacing:0}
@@ -15,9 +15,24 @@ input[type=checkbox]{appearance:none;border-radius:16px;background:#879590;paddi
 input[type=checkbox]:checked{background:#175340}
 input[type=checkbox]:before{display:block;content:'';border-radius:100%;width:16px;height:16px;background:white}
 input:checked:before{margin-left:auto}
-fieldset label{padding:8px 9px;border-radius:12px;align-items:baseline}
+fieldset label{padding:6px 9px;border-radius:12px;align-items:baseline}
 fieldset label:has(:checked){background:#e5f3df}
 fieldset label:hover{box-shadow:inset 0 0 0 1px #b3c9b6}
 small,footer{display:block;font-size:12px;color:#54685f;font-weight:400}
-footer{border-top:1px solid #dce5dc;padding:12px 2px 0}
-.ads{display:flex;align-items:center;justify-content:space-between;font-weight:650;border-top:1px solid #dce5dc;gap:10px;padding:9px 2px}
+footer{border-top:1px solid #dce5dc;padding:8px 2px 0}
+.ads{display:flex;align-items:center;justify-content:space-between;font-weight:650;border-top:1px solid #dce5dc;gap:10px;padding:7px 2px}
+section{gap:10px}
+#caption{flex:1;font-size:13px}
+button,select,#handle{font:inherit;border:1px solid #dce5dc;border-radius:8px;padding:7px;min-width:0;background:white;color:inherit}
+button,summary{font-weight:600;cursor:pointer}
+button{color:#153e34;background:#c7fc94;border:0}
+button:hover{background:#a7ee68}
+summary{padding:8px 0}
+details{border-top:1px solid #dce5dc}
+main:has(details[open]) > :is(fieldset,.ads){display:none}
+form,li{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+form label{width:100%;font-weight:600}
+#handle{flex:1}
+ul{padding:0;max-height:132px;overflow:auto}
+li{justify-content:space-between;margin:5px 0;overflow-wrap:anywhere}
+li button{background:#e5f3df;font-size:12px}
